@@ -481,8 +481,13 @@ function createAdventService({
       if (req.method === 'PATCH' && pathname === `${base}/channel`) {
         await serial(async () => {
           const config = await getConfig();
-          assertCalendarEditable(config);
-          if (clock(config, now()).state !== 'idle') throw new Error('Reset the test before changing its broadcast channel.');
+          const liveRunning = config.liveStatus === 'running';
+          if (!liveRunning) {
+            assertCalendarEditable(config);
+            if (clock(config, now()).state !== 'idle') {
+              throw new Error('Reset the test before changing its broadcast channel.');
+            }
+          }
           if (await dashboardEditBlocked(authUser, res, ['advent.test.channelId'])) return;
           const channelId = String((await readBody(req)).channelId || '');
           await validateBroadcastChannel(channelId);
@@ -527,7 +532,8 @@ function createAdventService({
         const body = await readBody(req);
         await serial(async () => {
           let config = await getConfig();
-          if (!review) assertCalendarEditable(config);
+          const liveChallengeEdit = config.liveStatus === 'running' && Boolean(challenge);
+          if (!review && !liveChallengeEdit) assertCalendarEditable(config);
           if (announcement) {
             const isDaily = announcement[1] === 'daily';
             const lockKey = isDaily ? 'advent.test.message.template' : 'advent.test.message.closing';

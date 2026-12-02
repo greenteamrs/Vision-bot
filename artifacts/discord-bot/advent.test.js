@@ -309,6 +309,51 @@ test('Dec 1 at 00:00 UTC posts the first live picture only at the scheduled inst
   assert.equal(live.data.announcements[0].channelId, '1572351838823653398');
 });
 
+test('live challenge and channel edits preserve the current run and approved scores', async () => {
+  const f = fixture(START - 60000);
+  await f.api('POST', '/live/schedule', {
+    firstPostAt:'2026-12-01T00:00:00.000Z', confirmation:'PROMOTE LIVE CALENDAR',
+  });
+  f.advance(60000);
+  await f.service.run();
+  const firstLive = await f.api('GET');
+  const liveRunId = firstLive.data.run.id;
+  assert.equal(firstLive.data.live.status, 'running');
+
+  await f.message({ channelId:TEST_CHANNEL_ID, userId:'scoring-member' });
+  const submissionId = f.AdventSubmission.rows[0]._id;
+  assert.equal((await f.api('POST', `/submissions/${submissionId}/review`, { status:'approved' })).code, 200);
+  const scoreBeforeEdit = f.AdventSubmission.rows.filter(row =>
+    row.runId === liveRunId && row.status === 'approved').length;
+  assert.equal(scoreBeforeEdit, 1);
+
+  const channelEdit = await f.api('PATCH', '/channel', { channelId:'1572351838823653398' });
+  const challengeEdit = await f.api('PATCH', '/challenges/2', { text:'Updated day two challenge' });
+  assert.equal(channelEdit.code, 200);
+  assert.equal(challengeEdit.code, 200);
+  assert.equal(challengeEdit.data.run.id, liveRunId);
+  assert.equal(challengeEdit.data.config.challenges[1], 'Updated day two challenge');
+  assert.equal(challengeEdit.data.submissions.length, 1);
+  assert.equal(challengeEdit.data.submissions[0].status, 'approved');
+
+  await f.message({ channelId:'1572351838823653398', userId:'new-channel-member' });
+  assert.equal(f.AdventSubmission.rows.find(row => row.userId === 'new-channel-member')?.runId, liveRunId);
+  await f.message({ channelId:TEST_CHANNEL_ID, userId:'old-channel-member' });
+  assert.match(f.replies.at(-1), /selected channel/);
+
+  assert.equal((await f.api('DELETE', '/images/2')).code, 400, 'live image editing remains locked');
+  assert.equal((await f.api('PATCH', '', { year:2030 })).code, 400, 'other live calendar settings remain locked');
+
+  f.advance(24 * 60 * 60 * 1000);
+  await f.service.run();
+  const nextDay = await f.api('GET');
+  assert.equal(nextDay.data.run.id, liveRunId);
+  assert.equal(nextDay.data.run.day, 2);
+  assert.equal(nextDay.data.submissions.filter(row => row.status === 'approved').length, scoreBeforeEdit);
+  assert.equal(f.sent.slice(-2).every(message => message.channelId === '1572351838823653398'), true);
+  assert.match(f.sent.at(-1).content, /Updated day two challenge/);
+});
+
 test('simulated live calendar posts all 25 days and the final closing picture at UTC midnight', async () => {
   const f = fixture();
   await f.api('PATCH', '/messages/closing', { text:'Live calendar closed. {day} doors are open.' });
@@ -855,6 +900,8 @@ test('dashboard contract and protected bot integration remain wired', () => {
   for (const fragment of ['section-advent', '/api/advent/test', 'saveAdventChallenge', 'reviewAdventSubmission', 'RESET TEST']) {
     assert.ok(html.includes(fragment), fragment);
   }
+  assert.match(html, /Live submission channel changed/);
+  assert.match(html, /Already-posted messages stay unchanged/);
   assert.ok(bot.indexOf('const authUser = checkAuth(req)') < bot.indexOf('await adventService.handleApi'));
   assert.match(bot, /adventService\.handleCommand\(interaction\)/);
   assert.match(bot, /setName\('adventsubmit'\)/);

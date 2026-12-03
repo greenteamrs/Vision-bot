@@ -97,15 +97,17 @@ function challengeText(value) {
 function defaultAnnouncement(day) {
   return day === 26
     ? '**Advent calendar complete**\n\nAll 25 doors are open! Picture submissions are closed. Staff can still review submissions in the dashboard.'
-    : '**December {day} advent challenge**\n\n**{challenge}**\n\nComplete this challenge during the current calendar day. Use `/adventsubmit` with your screenshot in this channel. Staff will review it.\nCloses {closes}.\nOne calendar day lasts {duration} seconds.';
+    : '**December {day} advent challenge**\n\n**{challenge}**\n\nComplete this challenge during the current calendar day. Submit your screenshot with `/adventsubmit` in <#{submissionChannel}>. Staff will review it.\nCloses {closes}.\nOne calendar day lasts {duration} seconds.';
 }
 
 function renderAnnouncement(text, config, day, closes = '<t:1796169600:F>', duration = config.dayDurationSeconds) {
   const values = {
     day: String(day), challenge: config.challenges[day - 1] || '',
     closes, duration: String(duration),
+    submissionChannel: String(config.submissionChannelId || config.channelId || TEST_CHANNEL_ID),
   };
-  const result = text.replace(/\{(day|challenge|closes|duration)\}/g, (_, key) => values[key]);
+  const result = text.replace(/\{(day|challenge|closes|duration|submissionChannel)\}/g, (_, key) => values[key])
+    .replace(/in this channel/gi, `in <#${values.submissionChannel}>`);
   if (result.length > 4096) throw new Error('The full announcement exceeds the supported 4096-character limit after filling in its placeholders.');
   return result;
 }
@@ -164,8 +166,9 @@ function actionUpdate(config, action, now = Date.now()) {
 }
 
 function assertAccepting(config, { channelId, now = Date.now() }) {
-  if (String(channelId) !== String(config.channelId || TEST_CHANNEL_ID)) {
-    throw new Error(`Advent testing is restricted to its selected channel (<#${config.channelId || TEST_CHANNEL_ID}>).`);
+  const submissionChannelId = config.submissionChannelId || config.channelId || TEST_CHANNEL_ID;
+  if (String(channelId) !== String(submissionChannelId)) {
+    throw new Error(`Advent submissions are restricted to the selected channel (<#${submissionChannelId}>).`);
   }
   const run = clock(config, now);
   if (run.state !== 'running' || run.day < 1 || run.day > 25) {

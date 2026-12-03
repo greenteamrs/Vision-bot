@@ -47,6 +47,12 @@ function createAdventService({
       || config.announcementMessages?.[25]
       || defaultAnnouncement(26);
   }
+  function broadcastChannelId(config) {
+    return config.broadcastChannelId || config.channelId || TEST_CHANNEL_ID;
+  }
+  function submissionChannelId(config) {
+    return config.submissionChannelId || config.channelId || TEST_CHANNEL_ID;
+  }
   // One queue covers actions, submissions and announcements: an advance cannot
   // switch days halfway through accepting proof or building the daily image.
   let queue = Promise.resolve();
@@ -107,8 +113,9 @@ function createAdventService({
   }
 
   function submissionContext(config, channelId, allowLate = false) {
-    if (String(channelId) !== String(config.channelId || TEST_CHANNEL_ID)) {
-      throw new Error(`Advent submissions are restricted to the selected channel (<#${config.channelId || TEST_CHANNEL_ID}>).`);
+    const acceptedChannel = submissionChannelId(config);
+    if (String(channelId) !== String(acceptedChannel)) {
+      throw new Error(`Advent submissions are restricted to the selected channel (<#${acceptedChannel}>).`);
     }
     if (['scheduled', 'converting'].includes(config.liveStatus)) {
       throw new Error('Advent submissions are paused while the live launch is scheduled.');
@@ -192,7 +199,10 @@ function createAdventService({
     }
     return {
       config: {
-        year: config.year, challenges: config.challenges, channelId: config.channelId || TEST_CHANNEL_ID,
+        year: config.year, challenges: config.challenges,
+        channelId: submissionChannelId(config),
+        broadcastChannelId: broadcastChannelId(config),
+        submissionChannelId: submissionChannelId(config),
         liveStatus: config.liveStatus || 'off',
         liveFirstPostAt: config.liveFirstPostAt || null,
         liveRunId: config.liveRunId || '',
@@ -232,7 +242,7 @@ function createAdventService({
       throw error;
     }
     try {
-      const target = await channel(config.channelId || TEST_CHANNEL_ID);
+      const target = await channel(broadcastChannelId(config));
       // Recovery after a restart between Discord delivery and saving messageId.
       // Snowflake nonce also guards Discord's recent-message retry window.
       const recent = await target.messages.fetch({ limit: 100 });
@@ -241,7 +251,9 @@ function createAdventService({
         ? Math.max(1, Math.floor((new Date(run.dayEndsAt).getTime()
           - new Date(liveDayDueAt(config.liveFirstPostAt, run.day)).getTime()) / 1000))
         : config.dayDurationSeconds;
-      const text = renderAnnouncement(template, config, run.day,
+      const text = renderAnnouncement(template, {
+        ...config, submissionChannelId: submissionChannelId(config),
+      }, run.day,
         run.dayEndsAt ? `<t:${Math.floor(new Date(run.dayEndsAt).getTime() / 1000)}:F>` : '',
         mode === 'live' ? duration : config.dayDurationSeconds);
       const messageId = await deliverAnnouncement({
@@ -328,7 +340,7 @@ function createAdventService({
     }
     if (!interaction.guildId) {
       await interaction.reply({
-        content: `Advent is test-only. Use /adventsubmit in the dashboard-selected channel.`,
+        content: `Advent is test-only. Use /adventsubmit in the dashboard-selected submission channel.`,
         ephemeral: true, allowedMentions: { parse: [] },
       });
       return;
@@ -347,7 +359,7 @@ function createAdventService({
           }
           user = interaction.options.getUser('member');
           if (!user || user.bot) throw new Error('Choose a member of this server, not a bot.');
-          const target = await client.channels.fetch(config.channelId || TEST_CHANNEL_ID);
+          const target = await client.channels.fetch(submissionChannelId(config));
           if (!target || target.guildId !== interaction.guildId) throw new Error('Use this command in the advent test server.');
           const member = await interaction.guild.members.fetch(user.id).catch(() => null);
           if (!member) throw new Error('That member is not in this server.');
@@ -445,7 +457,8 @@ function createAdventService({
           }
           if (await dashboardEditBlocked(authUser, res, ['advent.live.schedule'])) return;
           const firstPostAt = validateLiveStart(body.firstPostAt, now());
-          await validateBroadcastChannel(config.channelId || TEST_CHANNEL_ID);
+          await validateBroadcastChannel(broadcastChannelId(config));
+          await validateBroadcastChannel(submissionChannelId(config));
           const values = {
             liveStatus: 'scheduled',
             liveFirstPostAt: firstPostAt,
@@ -489,9 +502,15 @@ function createAdventService({
             }
           }
           if (await dashboardEditBlocked(authUser, res, ['advent.test.channelId'])) return;
-          const channelId = String((await readBody(req)).channelId || '');
-          await validateBroadcastChannel(channelId);
-          await update(config, { channelId });
+          const body = await readBody(req);
+          const broadcastId = String(body.broadcastChannelId ?? body.channelId ?? broadcastChannelId(config));
+          const submissionId = String(body.submissionChannelId ?? body.channelId ?? submissionChannelId(config));
+          await validateBroadcastChannel(broadcastId);
+          await validateBroadcastChannel(submissionId);
+          await update(config, {
+            broadcastChannelId: broadcastId,
+            submissionChannelId: submissionId,
+          });
           sendJson(res, 200, await snapshot());
         });
         return true;

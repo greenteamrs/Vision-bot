@@ -45,11 +45,11 @@ When converting the configured test calendar to live, carry settings and uploade
 
 **How to apply:** do not purge submissions when a schedule is created or canceled. Perform the deletion only when conversion begins, and never delete announcement messages or calendar assets as part of promotion.
 
-During a running live calendar, staff may edit challenge text and the shared announcement/submission channel without changing the live run ID or clearing submissions. Channel changes apply immediately to submissions and future posts; already-sent posts stay in their original channel. Live image uploads and other calendar settings remain locked.
+During a running live calendar, staff may edit challenge text and separate broadcast/submission channels without changing the live run ID or clearing submissions. Broadcast changes apply to future posts; submission changes apply immediately; already-sent posts stay in their original channel. Announcements must identify the submission channel. Live image uploads and other calendar settings remain locked.
 
-**Why:** the user wants to correct live challenge titles and the submission channel while preserving the current scoreboard.
+**Why:** the user wants to correct live challenge titles and use distinct challenge-broadcast and picture-submission channels while preserving the current scoreboard.
 
-**How to apply:** keep existing live submissions and approved scores intact when editing these two fields; do not use the test reset or conversion cleanup paths.
+**How to apply:** keep existing live submissions and approved scores intact when editing these fields; do not use the test reset or conversion cleanup paths.
 
 Do not decode untrusted uploads through the native image renderer.
 

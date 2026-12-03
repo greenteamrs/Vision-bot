@@ -7,6 +7,8 @@ const configSchema = new mongoose.Schema({
   runId: { type: String, default: () => crypto.randomUUID() },
   year: { type: Number, default: () => Math.max(2026, new Date().getUTCFullYear()) },
   channelId: { type: String, default: '1572351838823653397' },
+  broadcastChannelId: { type: String, default: '' },
+  submissionChannelId: { type: String, default: '' },
   liveStatus: { type: String, enum: ['off', 'scheduled', 'converting', 'running', 'completed'], default: 'off' },
   liveFirstPostAt: { type: Date, default: null },
   liveRunId: { type: String, default: '' },

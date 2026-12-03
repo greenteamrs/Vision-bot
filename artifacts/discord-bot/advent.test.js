@@ -88,6 +88,8 @@ function fixture(initialTime = START) {
   const channelRecords = new Map([
     [TEST_CHANNEL_ID, { id: TEST_CHANNEL_ID, name: 'advent-test', guildId:'guild', type:0, canSend:true }],
     ['1572351838823653398', { id:'1572351838823653398', name:'events', guildId:'guild', type:0, canSend:true }],
+    ['1572979916637601933', { id:'1572979916637601933', name:'daily-challenges', guildId:'guild', type:0, canSend:true }],
+    ['1572980025450307756', { id:'1572980025450307756', name:'picture-submissions', guildId:'guild', type:0, canSend:true }],
     ['1572351838823653399', { id:'1572351838823653399', name:'other-server', guildId:'other-guild', type:0, canSend:true }],
     ['1572351838823653400', { id:'1572351838823653400', name:'voice', guildId:'guild', type:2, canSend:true }],
     ['1572351838823653401', { id:'1572351838823653401', name:'no-permission', guildId:'guild', type:0, canSend:false }],
@@ -327,7 +329,10 @@ test('live challenge and channel edits preserve the current run and approved sco
     row.runId === liveRunId && row.status === 'approved').length;
   assert.equal(scoreBeforeEdit, 1);
 
-  const channelEdit = await f.api('PATCH', '/channel', { channelId:'1572351838823653398' });
+  const channelEdit = await f.api('PATCH', '/channel', {
+    broadcastChannelId:'1572979916637601933',
+    submissionChannelId:'1572980025450307756',
+  });
   const challengeEdit = await f.api('PATCH', '/challenges/2', { text:'Updated day two challenge' });
   assert.equal(channelEdit.code, 200);
   assert.equal(challengeEdit.code, 200);
@@ -336,9 +341,9 @@ test('live challenge and channel edits preserve the current run and approved sco
   assert.equal(challengeEdit.data.submissions.length, 1);
   assert.equal(challengeEdit.data.submissions[0].status, 'approved');
 
-  await f.message({ channelId:'1572351838823653398', userId:'new-channel-member' });
+  await f.message({ channelId:'1572980025450307756', userId:'new-channel-member' });
   assert.equal(f.AdventSubmission.rows.find(row => row.userId === 'new-channel-member')?.runId, liveRunId);
-  await f.message({ channelId:TEST_CHANNEL_ID, userId:'old-channel-member' });
+  await f.message({ channelId:'1572351838823653398', userId:'old-channel-member' });
   assert.match(f.replies.at(-1), /selected channel/);
 
   assert.equal((await f.api('DELETE', '/images/2')).code, 400, 'live image editing remains locked');
@@ -350,8 +355,11 @@ test('live challenge and channel edits preserve the current run and approved sco
   assert.equal(nextDay.data.run.id, liveRunId);
   assert.equal(nextDay.data.run.day, 2);
   assert.equal(nextDay.data.submissions.filter(row => row.status === 'approved').length, scoreBeforeEdit);
-  assert.equal(f.sent.slice(-2).every(message => message.channelId === '1572351838823653398'), true);
+  assert.equal(f.sent.slice(-2).every(message => message.channelId === '1572979916637601933'), true);
   assert.match(f.sent.at(-1).content, /Updated day two challenge/);
+  assert.match(f.sent.at(-1).content, /<\#1572980025450307756>/);
+  assert.equal(nextDay.data.config.broadcastChannelId, '1572979916637601933');
+  assert.equal(nextDay.data.config.submissionChannelId, '1572980025450307756');
 });
 
 test('simulated live calendar posts all 25 days and the final closing picture at UTC midnight', async () => {
@@ -505,7 +513,9 @@ test('all 25 supplied challenges are seeded in their exact order', () => {
 test('broadcast channel choices are limited to sendable text channels in the test server', async () => {
   const f = fixture();
   const state = await f.api('GET');
-  assert.deepEqual(state.data.channels.map(channel => channel.id), [TEST_CHANNEL_ID, '1572351838823653398']);
+  assert.deepEqual(state.data.channels.map(channel => channel.id), [
+    TEST_CHANNEL_ID, '1572351838823653398', '1572979916637601933', '1572980025450307756',
+  ]);
   assert.equal(state.data.config.channelId, TEST_CHANNEL_ID);
   const changed = await f.api('PATCH', '/channel', { channelId:'1572351838823653398' });
   assert.equal(changed.code, 200);
@@ -548,7 +558,7 @@ test('null Discord channel results are ignored without breaking calendar setting
   f.channelListContainsNull = true;
   const response = await f.api('GET');
   assert.equal(response.code, 200);
-  assert.equal(response.data.channels.length, 2);
+  assert.equal(response.data.channels.length, 4);
   assert.equal(response.data.config.challenges.length, 25);
 });
 
@@ -900,8 +910,10 @@ test('dashboard contract and protected bot integration remain wired', () => {
   for (const fragment of ['section-advent', '/api/advent/test', 'saveAdventChallenge', 'reviewAdventSubmission', 'RESET TEST']) {
     assert.ok(html.includes(fragment), fragment);
   }
-  assert.match(html, /Live submission channel changed/);
+  assert.match(html, /Live broadcast and submission channels saved/);
   assert.match(html, /Already-posted messages stay unchanged/);
+  assert.match(html, /Daily challenge broadcast channel/);
+  assert.match(html, /Picture submission channel/);
   assert.ok(bot.indexOf('const authUser = checkAuth(req)') < bot.indexOf('await adventService.handleApi'));
   assert.match(bot, /adventService\.handleCommand\(interaction\)/);
   assert.match(bot, /setName\('adventsubmit'\)/);

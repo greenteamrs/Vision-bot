@@ -633,7 +633,7 @@
             <button type="button" class="btn-danger" id="advent-live-cancel" onclick="cancelAdventLive()" style="display:none;">Cancel schedule</button>
           </div>
           <p class="advent-live-danger" id="advent-live-warning">At the scheduled start, every Advent test submission (pending, approved, and rejected) will be permanently deleted. Calendar settings and uploaded pictures carry into the live event; sent Discord messages are not deleted. This cannot be undone.</p>
-          <p class="advent-muted" id="advent-live-permissions">Only an admin can schedule or cancel a live conversion. The live event uses the selected broadcast channel.</p>
+          <p class="advent-muted" id="advent-live-permissions">Only an admin can schedule or cancel a live conversion. Live posts and submissions use their separately selected channels.</p>
         </div>
         <div class="card">
           <div class="advent-runbar">
@@ -649,11 +649,12 @@
             <button class="btn-save" id="advent-save-config" type="button" onclick="saveAdventConfig()">Save settings</button>
           </div>
           <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:16px;">
-            <div style="flex:1;min-width:220px;"><label for="advent-broadcast-channel">Announcement &amp; submission channel</label><select id="advent-broadcast-channel" data-lock-key="advent.test.channelId"></select></div>
-            <button class="btn-save" id="advent-save-channel" type="button" onclick="saveAdventChannel()">Save channel</button>
+            <div style="flex:1;min-width:220px;"><label for="advent-broadcast-channel">Daily challenge broadcast channel</label><select id="advent-broadcast-channel" data-lock-key="advent.test.channelId"></select></div>
+            <div style="flex:1;min-width:220px;"><label for="advent-submission-channel">Picture submission channel</label><select id="advent-submission-channel" data-lock-key="advent.test.channelId"></select></div>
+            <button class="btn-save" id="advent-save-channel" type="button" onclick="saveAdventChannel()">Save channels</button>
           </div>
-          <p class="advent-muted" id="advent-channel-status" style="margin-top:8px;">Choose a text channel in the Advent server where the bot can view and send messages. The same channel will accept `/adventsubmit`.</p>
-          <p class="advent-muted" style="margin-top:10px;">Settings can only be changed while the test run is idle. Future challenge text is staff-only.</p>
+          <p class="advent-muted" id="advent-channel-status" style="margin-top:8px;">Choose sendable text channels in the Advent server. Broadcast changes affect future posts; submissions are accepted only in the selected submission channel.</p>
+          <p class="advent-muted" style="margin-top:10px;">Most calendar settings are locked during a run. While live, staff can change challenge text and the broadcast/submission channels without resetting scores.</p>
         </div>
         <div class="card">
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
@@ -3763,31 +3764,43 @@
     document.getElementById('advent-save-config').disabled = !idle || adventBusy;
     renderAdventLiveSchedule();
     const channelSelect = document.getElementById('advent-broadcast-channel');
-    const selectedChannel = String(config.channelId || '');
-    const channelDraft = channelSelect.dataset.dirty === 'true' ? channelSelect.value : '';
+    const submissionSelect = document.getElementById('advent-submission-channel');
+    const selectedBroadcastChannel = String(config.broadcastChannelId || config.channelId || '');
+    const selectedSubmissionChannel = String(config.submissionChannelId || config.channelId || '');
+    const broadcastDraft = channelSelect.dataset.dirty === 'true' ? channelSelect.value : '';
+    const submissionDraft = submissionSelect.dataset.dirty === 'true' ? submissionSelect.value : '';
     const channels = Array.isArray(adventState.channels)
       ? adventState.channels.filter(channel => channel && typeof channel.id === 'string' && typeof channel.name === 'string') : [];
     const channelOptions = channels.map(channel =>
       `<option value="${escAttr(channel.id)}">${esc(channel.name.startsWith('#') ? channel.name : `#${channel.name}`)}</option>`);
-    if (selectedChannel && !channels.some(channel => String(channel.id) === selectedChannel)) {
-      channelOptions.unshift(`<option value="${escAttr(selectedChannel)}" disabled>${esc(`Unavailable channel (${selectedChannel})`)}</option>`);
-    }
-    channelSelect.innerHTML = channelOptions.length ? channelOptions.join('') : '<option value="">No sendable channels found</option>';
-    channelSelect.value = channelDraft && channels.some(channel => String(channel.id) === channelDraft)
-      ? channelDraft : selectedChannel;
-    const channelDirty = channelSelect.value !== selectedChannel;
-    channelSelect.dataset.dirty = String(channelDirty);
-    const selectedChannelName = channels.find(channel => String(channel.id) === selectedChannel)?.name || selectedChannel;
+    const fillChannelSelect = (select, selected, draft) => {
+      const options = [...channelOptions];
+      if (selected && !channels.some(channel => String(channel.id) === selected)) {
+        options.unshift(`<option value="${escAttr(selected)}" disabled>${esc(`Unavailable channel (${selected})`)}</option>`);
+      }
+      select.innerHTML = options.length ? options.join('') : '<option value="">No sendable channels found</option>';
+      select.value = draft && channels.some(channel => String(channel.id) === draft) ? draft : selected;
+      select.dataset.dirty = String(select.value !== selected);
+    };
+    fillChannelSelect(channelSelect, selectedBroadcastChannel, broadcastDraft);
+    fillChannelSelect(submissionSelect, selectedSubmissionChannel, submissionDraft);
+    const broadcastDirty = channelSelect.value !== selectedBroadcastChannel;
+    const submissionDirty = submissionSelect.value !== selectedSubmissionChannel;
+    const channelDirty = broadcastDirty || submissionDirty;
+    const selectedBroadcastName = channels.find(channel => String(channel.id) === selectedBroadcastChannel)?.name || selectedBroadcastChannel;
+    const selectedSubmissionName = channels.find(channel => String(channel.id) === selectedSubmissionChannel)?.name || selectedSubmissionChannel;
     const liveChannelEditable = liveStatus === 'running';
     document.getElementById('advent-channel-status').textContent = adventState.channelListError
       || (channelDirty
-        ? 'Unsaved channel selection. Click Save channel to apply it.'
+        ? 'Unsaved channel selection. Click Save channels to apply both selections.'
         : liveChannelEditable
-          ? `Saved channel: #${selectedChannelName}. Submissions switch immediately; already-posted messages stay in their original channel.`
-          : `Saved channel: #${selectedChannelName}. Test posts, live posts, and /adventsubmit use this channel.`);
+          ? `Broadcast: #${selectedBroadcastName}. Submissions: #${selectedSubmissionName}. Changes apply immediately without resetting the score; existing posts stay where they were sent.`
+          : `Broadcast: #${selectedBroadcastName}. Submissions: #${selectedSubmissionName}. Test and live posts use the broadcast channel; /adventsubmit is accepted only in the submission channel.`);
     const channelDisabled = (!idle && !liveChannelEditable) || adventBusy || !channels.length;
     channelSelect.disabled = channelDisabled;
+    submissionSelect.disabled = channelDisabled;
     channelSelect.dataset.lockBaseDisabled = String(channelDisabled);
+    submissionSelect.dataset.lockBaseDisabled = String(channelDisabled);
     document.getElementById('advent-save-channel').disabled = channelDisabled;
     document.getElementById('advent-save-channel').dataset.lockActionKey = 'advent.test.channelId';
     document.getElementById('advent-save-channel').dataset.actionDisabled = String(channelDisabled);
@@ -3948,12 +3961,8 @@
   document.getElementById('advent-live-first-post').addEventListener('input', event => {
     event.currentTarget.dataset.dirty = 'true';
   });
-  document.getElementById('advent-broadcast-channel').addEventListener('change', event => {
-    const selected = String(event.currentTarget.value || '');
-    const saved = String(adventState?.config?.channelId || '');
-    event.currentTarget.dataset.dirty = String(selected !== saved);
-    renderAdvent();
-  });
+  ['advent-broadcast-channel','advent-submission-channel'].forEach(id =>
+    document.getElementById(id).addEventListener('change', () => renderAdvent()));
   async function scheduleAdventLive() {
     if (adventBusy) return;
     const input = document.getElementById('advent-live-first-post');
@@ -3991,13 +4000,14 @@
     });
   }
   async function saveAdventChannel() {
-    const channelId = document.getElementById('advent-broadcast-channel').value;
-    if (!channelId) return showToast('Choose a Discord channel first.', true);
+    const broadcastChannelId = document.getElementById('advent-broadcast-channel').value;
+    const submissionChannelId = document.getElementById('advent-submission-channel').value;
+    if (!broadcastChannelId || !submissionChannelId) return showToast('Choose both Discord channels first.', true);
     const isLive = adventState?.live?.status === 'running';
-    await adventMutation(() => api('PATCH', '/api/advent/test/channel', { channelId }),
+    await adventMutation(() => api('PATCH', '/api/advent/test/channel', { broadcastChannelId, submissionChannelId }),
       isLive
-        ? 'Live submission channel changed. Future calendar posts will use this channel; existing posts stay where they are.'
-        : 'Advent broadcast channel saved. /adventsubmit will use this channel too.');
+        ? 'Live broadcast and submission channels saved. The current score and submissions were kept.'
+        : 'Advent broadcast and submission channels saved.');
   }
   async function saveAdventChallenge() {
     if (!adventSelectedDay || !adventState || adventBusy) return;
@@ -4013,9 +4023,11 @@
   async function adventAction(action) {
     if (adventBusy) return;
     if (action === 'start'
-      && String(document.getElementById('advent-broadcast-channel').value || '')
-        !== String(adventState?.config?.channelId || '')) {
-      return showToast('Save the selected broadcast channel before starting the test.', true);
+      && (String(document.getElementById('advent-broadcast-channel').value || '')
+          !== String(adventState?.config?.broadcastChannelId || adventState?.config?.channelId || '')
+        || String(document.getElementById('advent-submission-channel').value || '')
+          !== String(adventState?.config?.submissionChannelId || adventState?.config?.channelId || ''))) {
+      return showToast('Save both selected channels before starting the test.', true);
     }
     const body = { action };
     if (action === 'reset') {

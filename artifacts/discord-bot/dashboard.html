@@ -3962,7 +3962,10 @@
     event.currentTarget.dataset.dirty = 'true';
   });
   ['advent-broadcast-channel','advent-submission-channel'].forEach(id =>
-    document.getElementById(id).addEventListener('change', () => renderAdvent()));
+    document.getElementById(id).addEventListener('change', event => {
+      event.currentTarget.dataset.dirty = 'true';
+      renderAdvent();
+    }));
   async function scheduleAdventLive() {
     if (adventBusy) return;
     const input = document.getElementById('advent-live-first-post');

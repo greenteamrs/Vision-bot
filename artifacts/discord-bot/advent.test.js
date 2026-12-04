@@ -915,6 +915,7 @@ test('dashboard contract and protected bot integration remain wired', () => {
   assert.match(html, /Daily challenge broadcast channel/);
   assert.match(html, /Picture submission channel/);
   assert.doesNotMatch(html, /\bselectedChannel\b/);
+  assert.match(html, /addEventListener\('change', event => \{\s*event\.currentTarget\.dataset\.dirty = 'true';\s*renderAdvent\(\);/);
   assert.ok(bot.indexOf('const authUser = checkAuth(req)') < bot.indexOf('await adventService.handleApi'));
   assert.match(bot, /adventService\.handleCommand\(interaction\)/);
   assert.match(bot, /setName\('adventsubmit'\)/);

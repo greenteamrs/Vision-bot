@@ -3826,7 +3826,7 @@
       warningCopy.textContent = 'Test submissions are being permanently cleared. Do not stop the bot while conversion finishes.';
     } else if (liveLocked) {
       warningTitle.textContent = liveStatus === 'completed' ? 'LIVE EVENT COMPLETE' : 'LIVE EVENT';
-      warningCopy.textContent = `Live calendar · ${selectedChannel ? `channel <#${selectedChannel}>` : 'channel unavailable'} · submissions use live dates.`;
+      warningCopy.textContent = `Live calendar · broadcasts ${selectedBroadcastChannel ? `<#${selectedBroadcastChannel}>` : 'channel unavailable'} · submissions <#${selectedSubmissionChannel}> use live dates.`;
     } else {
       warningTitle.textContent = 'TEST ENVIRONMENT';
       warningCopy.textContent = 'Only test messages and submissions are active until the scheduled live start.';

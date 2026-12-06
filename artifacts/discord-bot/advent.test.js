@@ -463,7 +463,7 @@ test('admin proof validates permissions, channel, opened day, membership and scr
   const f = fixture();
   const options = { commandName: 'adventsubmitadmin', admin: true };
   await f.message({ ...options, admin: false });
-  assert.match(f.replies.at(-1), /Admins only/);
+  assert.match(f.replies.at(-1), /Mods only/);
   await f.message(options);
   assert.match(f.replies.at(-1), /already opened/);
   await f.api('POST', '/actions', { action: 'start' });

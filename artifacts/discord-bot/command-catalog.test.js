@@ -30,7 +30,9 @@ test('usage, option descriptions, choices and access labels come directly from s
   assert.match(approve.usage, /^\/approve picture:<text> \[team:<text>\] \[tile:<text>\]$/);
   assert.equal(approve.access, 'Moderator');
   assert.equal(approve.options[0].autocomplete, true);
-  assert.equal(rows.find(row => row.name === 'addxp').access, 'Admin');
+  for (const name of ['addxp', 'removexp', 'rsnames', 'rsset', 'adventsubmitadmin']) {
+    assert.equal(rows.find(row => row.name === name).access, 'Moderator', `${name} should be documented as Mods-only`);
+  }
   const submit = rows.find(row => row.name === 'adventsubmit');
   assert.match(submit.usage, /screenshot:<picture> \[note:<text>\]/);
   const alert = rows.find(row => row.name === 'pricealert add');

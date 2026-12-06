@@ -29,6 +29,7 @@ const { AdventTest, AdventSubmission } = require('./advent-models');
 const { normalizeEventLink, createEventReminderService } = require('./event-reminders');
 const { BotDirectMessage, createDmInbox } = require('./dm-inbox');
 const { createPriceAlertService, fmt: formatPrice } = require('./price-alerts');
+const { hasModsRole } = require('./command-access');
 const dmInbox = createDmInbox();
 const {
   SETUP_CODE_TTL_MS,
@@ -335,17 +336,17 @@ const SLASH_COMMANDS = [
   new SlashCommandBuilder().setName('level').setDescription('Check a user’s current level')
     .addUserOption(o => o.setName('user').setDescription('User to check; defaults to you')),
   new SlashCommandBuilder().setName('xplist').setDescription('Show the full XP and level list A–Z'),
-  addRecipientOptions(new SlashCommandBuilder().setName('addxp').setDescription('Add XP to selected users (admins)')
+  addRecipientOptions(new SlashCommandBuilder().setName('addxp').setDescription('Add XP to selected users (Mods)')
     .addIntegerOption(o => o.setName('amount').setDescription('XP to add').setRequired(true).setMinValue(1))),
-  addRecipientOptions(new SlashCommandBuilder().setName('removexp').setDescription('Remove XP from selected users (admins)')
+  addRecipientOptions(new SlashCommandBuilder().setName('removexp').setDescription('Remove XP from selected users (Mods)')
     .addIntegerOption(o => o.setName('amount').setDescription('XP to remove').setRequired(true).setMinValue(1))),
   new SlashCommandBuilder().setName('rslink').setDescription('Link a RuneScape name to your account')
     .addStringOption(o => o.setName('name').setDescription('RuneScape name to link').setRequired(true).setMaxLength(100)),
   new SlashCommandBuilder().setName('rsunlink').setDescription('Unlink a RuneScape name from your account')
     .addStringOption(o => o.setName('name').setDescription('RuneScape name to unlink').setRequired(true).setMaxLength(100)),
   new SlashCommandBuilder().setName('myrs').setDescription('See your linked RuneScape names'),
-  new SlashCommandBuilder().setName('rsnames').setDescription('List all linked RuneScape names (admins)'),
-  new SlashCommandBuilder().setName('rsset').setDescription('Set a RuneScape name for a user (admins)')
+  new SlashCommandBuilder().setName('rsnames').setDescription('List all linked RuneScape names (Mods)'),
+  new SlashCommandBuilder().setName('rsset').setDescription('Set a RuneScape name for a user (Mods)')
     .addUserOption(o => o.setName('user').setDescription('User to update').setRequired(true))
     .addStringOption(o => o.setName('name').setDescription('RuneScape name to link').setRequired(true).setMaxLength(100)),
   new SlashCommandBuilder().setName('droptop').setDescription('Award monthly XP from the Droptracker API (mods)')
@@ -361,7 +362,7 @@ const SLASH_COMMANDS = [
     .setDMPermission(false)
     .addAttachmentOption(o => o.setName('screenshot').setDescription('Picture proving today’s challenge').setRequired(true))
     .addStringOption(o => o.setName('note').setDescription('Optional note for the reviewers').setMaxLength(1000)),
-  new SlashCommandBuilder().setName('adventsubmitadmin').setDescription('Submit advent proof for a member and an opened day (admins)')
+  new SlashCommandBuilder().setName('adventsubmitadmin').setDescription('Submit advent proof for a member and an opened day (Mods)')
     .setDMPermission(false)
     .addUserOption(o => o.setName('member').setDescription('Member who completed the challenge').setRequired(true))
     .addIntegerOption(o => o.setName('day').setDescription('Calendar day the picture belongs to (1–25)').setRequired(true).setMinValue(1).setMaxValue(25))
@@ -872,7 +873,7 @@ const eventService = createEventService({
   dashboardEditBlocked,
 });
 const adventService = createAdventService({ client, readBody, sendJson, dashboardEditBlocked,
-  canAdminSubmit: interaction => isAdmin(interaction.member) });
+  canAdminSubmit: interaction => hasModsRole(interaction.member) });
 
 function formatGp(n) {
   if (!n && n !== 0) return '?';
@@ -2001,7 +2002,7 @@ async function handleConvertedSlashCommand(interaction) {
     }
 
     if (commandName === 'addxp' || commandName === 'removexp') {
-      if (!isAdmin(member)) return interaction.editReply('❌ Admins only.');
+      if (!hasModsRole(member)) return interaction.editReply('❌ Mods only.');
       const amount = options.getInteger('amount');
       const targets = getRecipientUsers(options);
       const lines = [];
@@ -2065,7 +2066,7 @@ async function handleConvertedSlashCommand(interaction) {
     }
 
     if (commandName === 'rsnames') {
-      if (!isAdmin(member)) return interaction.editReply('❌ Admins only.');
+      if (!hasModsRole(member)) return interaction.editReply('❌ Mods only.');
       const users = await User.find({
         $or: [{ rsNames: { $exists: true, $not: { $size: 0 } } }, { rsName: { $ne: null } }],
       }).sort({ username: 1 });
@@ -2078,7 +2079,7 @@ async function handleConvertedSlashCommand(interaction) {
     }
 
     if (commandName === 'rsset') {
-      if (!isAdmin(member)) return interaction.editReply('❌ Admins only.');
+      if (!hasModsRole(member)) return interaction.editReply('❌ Mods only.');
       const target = options.getUser('user');
       const rsName = options.getString('name').trim();
       const targetUser = await User.findOne({ userId: target.id });

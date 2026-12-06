@@ -335,7 +335,7 @@ function createAdventService({
   async function handleCommand(interaction) {
     const adminSubmission = interaction.commandName === 'adventsubmitadmin';
     if (adminSubmission && (!interaction.guildId || !await canAdminSubmit(interaction))) {
-      await interaction.reply({ content: 'Admins only.', ephemeral: true, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: 'Mods only.', ephemeral: true, allowedMentions: { parse: [] } });
       return;
     }
     if (!interaction.guildId) {

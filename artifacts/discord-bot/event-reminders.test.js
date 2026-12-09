@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {
-  WEEK_MS, HOUR_MS, normalizeEventLink, reminderMessage, endingReminderMessage, createEventReminderService,
+  TWO_DAYS_MS, HOUR_MS, normalizeEventLink, reminderMessage, endingReminderMessage, createEventReminderService,
 } = require('./event-reminders');
 const { normalizeEventInput } = require('./events-domain');
 
@@ -62,8 +62,8 @@ function fixture() {
     logger: { warn: message => errors.push(message), error: (...message) => errors.push(message.join(' ')) },
   };
   const event = {
-    _id: 'c1', title: 'Boss weekend', start: new Date(clock.getTime() + WEEK_MS),
-    end: new Date(clock.getTime() + WEEK_MS + HOUR_MS), link: 'https://example.com/tracker',
+    _id: 'c1', title: 'Boss weekend', start: new Date(clock.getTime() + TWO_DAYS_MS),
+    end: new Date(clock.getTime() + TWO_DAYS_MS + HOUR_MS), link: 'https://example.com/tracker',
   };
   calendar.push(event);
   return { ...dependencies, calendar, managed, mods, records, sent, errors, event,
@@ -82,7 +82,7 @@ test('event links allow http(s), clear correctly, reject unsafe URLs and survive
   assert.deepEqual(normalizeEventInput({ name: 'Renamed' }, { partial: true }), { name: 'Renamed' });
 });
 
-test('at seven days DMs all mods/admins once, excludes other members/bots, survives restart', async () => {
+test('at two days DMs all mods/admins once, excludes other members/bots, survives restart', async () => {
   const f = fixture();
   await f.service().run();
   assert.deepEqual(f.sent.map(s => s.userId), ['mod', 'admin']);
@@ -93,6 +93,13 @@ test('at seven days DMs all mods/admins once, excludes other members/bots, survi
   await f.service().run();
   assert.equal(f.sent.length, 2);
   assert.ok([...f.records.values()].every(r => r.status === 'sent'));
+});
+
+test('start reminders do not send more than two days before an event', async () => {
+  const f = fixture();
+  f.event.start = new Date(f.event.start.getTime() + 1);
+  await f.service().run();
+  assert.equal(f.sent.length, 0);
 });
 
 test('one hour before end DMs every moderator and admin for both event types exactly once', async () => {

@@ -1,4 +1,4 @@
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const { randomUUID } = require('node:crypto');
 
@@ -91,7 +91,7 @@ function createEventReminderService({ CalendarEvent, OsrsEvent, Delivery, client
     running = true;
     try {
       const time = now();
-      const startWindow = { $gt: time, $lte: new Date(time.getTime() + WEEK_MS) };
+      const startWindow = { $gt: time, $lte: new Date(time.getTime() + TWO_DAYS_MS) };
       const endWindow = { $gt: time, $lte: new Date(time.getTime() + HOUR_MS) };
       const [calendarStarts, managedStarts, calendarEnds, managedEnds] = await Promise.all([
         CalendarEvent.find({ start: startWindow }).lean(),
@@ -155,4 +155,4 @@ function createEventReminderService({ CalendarEvent, OsrsEvent, Delivery, client
   return { run, resend };
 }
 
-module.exports = { WEEK_MS, HOUR_MS, normalizeEventLink, reminderMessage, endingReminderMessage, createEventReminderService };
+module.exports = { TWO_DAYS_MS, HOUR_MS, normalizeEventLink, reminderMessage, endingReminderMessage, createEventReminderService };

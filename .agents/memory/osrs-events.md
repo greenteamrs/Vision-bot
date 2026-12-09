@@ -9,15 +9,15 @@ Support Team Bingo/task boards, boss or collection races, drop competitions, and
 
 **How to apply:** preserve these defaults when extending event creation, moderation, scoring, or Discord participation.
 
-Dashboard events should remind all Discord moderators one week before their start to make a post in the event channel. An optional event/tracker link must be included in that DM when provided.
+Dashboard events should remind all Discord moderators two days before their start to make a post in the event channel. An optional event/tracker link must be included in that DM when provided.
 
 **Why:** the user requested advance reminders so moderators can announce upcoming events.
 
 **How to apply:** cover both Calendar entries and published scheduled event formats; do not notify for draft events. Use Discord moderator membership rather than dashboard account names, since those accounts are not linked to Discord recipients.
 
-Manual reminder resends are additional announcements; they do not cancel the scheduled one-week reminder.
+Manual reminder resends are additional announcements; they do not cancel the scheduled two-day reminder.
 
-**Why:** moderators may resend before the one-week window, and that should not suppress the requested advance reminder.
+**Why:** moderators may resend before the two-day window, and that should not suppress the requested advance reminder.
 
 **How to apply:** keep manual delivery tracking separate from automatic reminder deduplication.
 

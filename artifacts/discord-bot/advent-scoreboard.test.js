@@ -6,6 +6,8 @@ const source = fs.readFileSync(`${__dirname}/dashboard.html`, 'utf8');
 const start = source.indexOf('  function buildAdventScoreboard(');
 const end = source.indexOf('  function renderAdventScoreboard(', start);
 const build = vm.runInNewContext(`(${source.slice(start, end).trim()})`);
+const renderStart = end;
+const renderEnd = source.indexOf('  function renderAdventSubmissions(', renderStart);
 const score = (submissions, run) => JSON.parse(JSON.stringify(build(submissions, run)));
 const entry = (userId, day, status, username = userId) => ({ userId, username, day, status });
 
@@ -37,4 +39,20 @@ test('advent scoreboard handles reset, invalid entries, and duplicate display na
   assert.equal(rows[0].points, 1);
   assert.equal(rows[1].points, 0);
   assert.equal(rows[0].days[1], 'approved');
+});
+
+test('advent scoreboard renders only Place, RSN, and Score', () => {
+  const host = { innerHTML: '' };
+  const submissions = [entry('a', 1, 'approved', 'Alpha'), entry('b', 1, 'approved', 'Beta')];
+  const context = {
+    document: { getElementById: id => id === 'advent-scoreboard' ? host : null },
+    adventState: { submissions, run: { state: 'running', day: 2 } },
+    buildAdventScoreboard: build,
+    esc: value => String(value),
+  };
+  vm.runInNewContext(`(${source.slice(renderStart, renderEnd).trim()})`, context)();
+  assert.match(host.innerHTML, /<th scope="col">Place<\/th><th scope="col">RSN<\/th><th scope="col">Score<\/th>/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Alpha<\/td><td>1<\/td>/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Beta<\/td><td>1<\/td>/);
+  assert.doesNotMatch(host.innerHTML, /Missed|Completed \/ 25|<details>/);
 });

@@ -466,8 +466,14 @@
   .advent-detail-grid { display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,.85fr);gap:16px;align-items:start; }
   .advent-day-editor textarea { width:100%;min-height:105px;resize:vertical; }
   .advent-save-row { display:flex;align-items:center;gap:10px;margin-top:10px; }
-  #advent-scoreboard table { table-layout:fixed; }
-  #advent-scoreboard th, #advent-scoreboard td { padding:10px 4px;white-space:normal;overflow-wrap:anywhere; }
+  #advent-scoreboard table { table-layout:fixed;border-collapse:separate;border-spacing:0; }
+  #advent-scoreboard th, #advent-scoreboard td { padding:12px 10px;white-space:normal;overflow-wrap:anywhere; }
+  #advent-scoreboard th { color:#9aada4;font-size:.72rem;letter-spacing:.1em;text-align:left;text-transform:uppercase;border-bottom:1px solid #344840; }
+  #advent-scoreboard td { color:#dce9e2;border-bottom:1px solid #293832; }
+  #advent-scoreboard th:first-child,#advent-scoreboard td:first-child { width:72px; }
+  #advent-scoreboard th:last-child,#advent-scoreboard td:last-child { width:92px;text-align:right; }
+  #advent-scoreboard td:first-child { color:#d8bd7c;font-weight:700; }
+  #advent-scoreboard td:last-child { color:#86c7bb;font-weight:700;font-variant-numeric:tabular-nums; }
   .advent-submissions { display:flex;flex-direction:column;gap:10px; }
   .advent-submission { display:grid;grid-template-columns:94px minmax(0,1fr);gap:13px;padding:11px;background:#131d1a;border:1px solid #2a3a34;border-radius:8px; }
   .advent-thumb { width:94px;height:80px;object-fit:cover;border-radius:6px;background:#0c1411;border:1px solid #2a3a34; }
@@ -722,7 +728,7 @@
         </div>
         <div class="card">
           <h3>Advent scoreboard</h3>
-          <p class="advent-muted" id="advent-scoreboard-copy">1 point per approved day, out of 25. Equal scores share a place. Members appear after their first submission. Missed days are past days without approval; pending proof can still be reviewed. Today and future days are not counted as missed.</p>
+          <p class="advent-muted" id="advent-scoreboard-copy">One point per approved day. Tied scores share a place, and the next place follows the tie.</p>
           <div id="advent-scoreboard"><div class="advent-empty">Loading scoreboard…</div></div>
         </div>
         <div class="card">
@@ -3832,7 +3838,7 @@
       warningCopy.textContent = 'Only test messages and submissions are active until the scheduled live start.';
     }
     document.getElementById('advent-scoreboard-copy').textContent =
-      `${liveStatus === 'running' || liveStatus === 'completed' ? 'Live' : 'Test'} scoreboard · 1 point per approved day, out of 25. Equal scores share a place. Members appear after their first submission. Missed days are past days without approval; pending proof can still be reviewed.`;
+      `${liveStatus === 'running' || liveStatus === 'completed' ? 'Live' : 'Test'} scoreboard · one point per approved day. Tied scores share a place, and the next place follows the tie.`;
     renderAdventControls(run, liveStatus, channelDirty);
     renderAdventDoors(config.challenges, run);
     renderAdventAnnouncements(announcements);
@@ -4090,17 +4096,12 @@
     if (!Array.isArray(adventState?.submissions)) {
       host.innerHTML = '<div class="advent-empty">Scoreboard is not available.</div>'; return;
     }
-    const { rows, elapsed } = buildAdventScoreboard(adventState.submissions, adventState.run);
+    const { rows } = buildAdventScoreboard(adventState.submissions, adventState.run);
     if (!rows.length) {
       host.innerHTML = '<div class="advent-empty">No participants yet. Members will appear after submitting their first picture.</div>'; return;
     }
-    host.innerHTML = `<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th scope="col">Place</th><th scope="col">Member</th><th scope="col">Completed / 25</th><th scope="col">Missed</th></tr></thead><tbody>${rows.map(row =>
-      `<tr><td>${row.place}</td><td style="overflow-wrap:anywhere">${esc(row.username)}</td><td>${row.points} / 25</td><td>${row.missed}</td></tr><tr><td colspan="4"><details><summary>View all 25 days for ${esc(row.username)}</summary><div style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;max-width:480px">${Array.from({length:25}, (_,i) => {
-        const day = i + 1;
-        const status = row.days[day] === 'approved' ? 'Completed' : row.days[day] === 'pending' ? 'Pending review'
-          : day <= elapsed ? 'Missed' : row.days[day] === 'rejected' ? 'Rejected' : day === Number(adventState.run.day) ? 'Not submitted' : 'Upcoming';
-        return `<span class="advent-pill ${row.days[day] === 'approved' ? 'approved' : ''}" style="white-space:normal">Day ${day}: ${status}</span>`;
-      }).join('')}</div></details></td></tr>`
+    host.innerHTML = `<div style="overflow-x:auto"><table class="advent-score-table" style="width:100%"><thead><tr><th scope="col">Place</th><th scope="col">RSN</th><th scope="col">Score</th></tr></thead><tbody>${rows.map(row =>
+      `<tr><td>${row.place}</td><td>${esc(row.username)}</td><td>${row.points}</td></tr>`
     ).join('')}</tbody></table></div>`;
   }
   function renderAdventSubmissions() {

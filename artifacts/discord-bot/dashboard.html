@@ -3838,7 +3838,7 @@
       warningCopy.textContent = 'Only test messages and submissions are active until the scheduled live start.';
     }
     document.getElementById('advent-scoreboard-copy').textContent =
-      `${liveStatus === 'running' || liveStatus === 'completed' ? 'Live' : 'Test'} scoreboard · one point per approved day. Tied scores share a place, and the next place follows the tie.`;
+      `${liveStatus === 'running' || liveStatus === 'completed' ? 'Live' : 'Test'} scoreboard · one point per approved day. Tied scores share a place; places advance by one for each score tier.`;
     renderAdventControls(run, liveStatus, channelDirty);
     renderAdventDoors(config.challenges, run);
     renderAdventAnnouncements(announcements);
@@ -4088,7 +4088,13 @@
       points: Object.values(member.days).filter(status => status === 'approved').length,
       missed: Array.from({ length: elapsed }, (_, i) => i + 1).filter(day => member.days[day] !== 'approved').length,
     })).sort((a, b) => b.points - a.points || a.username.localeCompare(b.username) || a.userId.localeCompare(b.userId));
-    rows.forEach((row, index) => { row.place = index && rows[index - 1].points === row.points ? rows[index - 1].place : index + 1; });
+    let place = 0;
+    let previousPoints = null;
+    for (const row of rows) {
+      if (previousPoints === null || row.points !== previousPoints) place += 1;
+      row.place = place;
+      previousPoints = row.points;
+    }
     return { rows, elapsed };
   }
   function renderAdventScoreboard() {

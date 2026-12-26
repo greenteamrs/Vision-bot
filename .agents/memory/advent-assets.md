@@ -9,11 +9,11 @@ Support 25 daily complete calendar pictures uploaded together and assigned indiv
 
 **How to apply:** select the exact day's picture, never the closest earlier uploaded stage. Preserve custom pictures when resetting test progress.
 
-Advent scoring is one point per approved daily challenge, out of 25. Pending and rejected pictures earn no points. Show completed and missed days on the dashboard scoreboard.
+Advent scoring is one point per approved daily challenge, out of 25. Pending and rejected pictures earn no points. Tied scores share a place, and each next distinct score gets the next consecutive place (dense ranking).
 
-**Why:** the user approved this scoring proposal when requesting an advent scoreboard.
+**Why:** the user clarified that places should continue consecutively after ties (for example, 2, 2, 3), rather than skipping a place.
 
-**How to apply:** count unique approved days per member within the current run, not raw submissions. Do not count the current or future days as missed.
+**How to apply:** count unique approved days per member within the current run, not raw submissions. Compute ranks by distinct score tiers, without changing stored submissions or scores.
 
 Use one shared editable announcement template across all 25 daily challenges, with `{day}`, `{challenge}`, `{closes}`, and `{duration}` placeholders. Keep the one-time closing announcement separate.
 

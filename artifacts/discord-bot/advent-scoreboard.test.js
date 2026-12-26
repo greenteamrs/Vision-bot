@@ -18,7 +18,7 @@ test('advent scoreboard counts distinct approved days and ranks ties equally', (
     entry('d', 1, 'approved'), entry('d', 2, 'approved'),
   ], { state: 'running', day: 3 });
   assert.deepEqual(rows.map(row => [row.userId, row.points, row.place, row.missed]),
-    [['d', 2, 1, 0], ['a', 1, 2, 1], ['b', 1, 2, 1], ['c', 0, 4, 2]]);
+    [['d', 2, 1, 0], ['a', 1, 2, 1], ['b', 1, 2, 1], ['c', 0, 3, 2]]);
 });
 test('advent scoreboard excludes today and future days from missed totals', () => {
   for (const state of ['running', 'paused']) {

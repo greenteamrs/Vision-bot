@@ -4079,15 +4079,20 @@
       const day = Number(item.day);
       if (!item.userId || !Number.isInteger(day) || day < 1 || day > 25 || !priority[item.status]) continue;
       const key = String(item.userId);
-      if (!members.has(key)) members.set(key, { userId: key, username: item.username || key, days: {} });
+      if (!members.has(key)) members.set(key, {
+        userId: key, username: item.username || key, rsn: String(item.rsn || '').trim(), days: {},
+      });
       const member = members.get(key);
+      if (!member.rsn && item.rsn) member.rsn = String(item.rsn).trim();
       if ((priority[member.days[day]] || 0) < priority[item.status]) member.days[day] = item.status;
     }
     const rows = [...members.values()].map(member => ({
       ...member,
       points: Object.values(member.days).filter(status => status === 'approved').length,
       missed: Array.from({ length: elapsed }, (_, i) => i + 1).filter(day => member.days[day] !== 'approved').length,
-    })).sort((a, b) => b.points - a.points || a.username.localeCompare(b.username) || a.userId.localeCompare(b.userId));
+    })).sort((a, b) => b.points - a.points
+      || (a.rsn || a.username).localeCompare(b.rsn || b.username)
+      || a.userId.localeCompare(b.userId));
     let place = 0;
     let previousPoints = null;
     for (const row of rows) {
@@ -4107,7 +4112,7 @@
       host.innerHTML = '<div class="advent-empty">No participants yet. Members will appear after submitting their first picture.</div>'; return;
     }
     host.innerHTML = `<div style="overflow-x:auto"><table class="advent-score-table" style="width:100%"><thead><tr><th scope="col">Place</th><th scope="col">RSN</th><th scope="col">Score</th></tr></thead><tbody>${rows.map(row =>
-      `<tr><td>${row.place}</td><td>${esc(row.username)}</td><td>${row.points}</td></tr>`
+      `<tr><td>${row.place}</td><td>${esc(row.rsn || 'Not linked')}</td><td>${row.points}</td></tr>`
     ).join('')}</tbody></table></div>`;
   }
   function renderAdventSubmissions() {

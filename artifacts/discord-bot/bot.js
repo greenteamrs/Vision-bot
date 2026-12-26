@@ -872,8 +872,17 @@ const eventService = createEventService({
   sendJson,
   dashboardEditBlocked,
 });
-const adventService = createAdventService({ client, readBody, sendJson, dashboardEditBlocked,
-  canAdminSubmit: interaction => hasModsRole(interaction.member) });
+const adventService = createAdventService({
+  client, readBody, sendJson, dashboardEditBlocked,
+  loadUserRsns: async userIds => {
+    const linkedUsers = await User.find({ userId: { $in: userIds } })
+      .select('userId rsName rsNames').lean();
+    return new Map(linkedUsers.map(user => [
+      String(user.userId), String(user.rsName || user.rsNames?.at(-1) || '').trim(),
+    ]).filter(([, rsn]) => rsn));
+  },
+  canAdminSubmit: interaction => hasModsRole(interaction.member),
+});
 
 function formatGp(n) {
   if (!n && n !== 0) return '?';

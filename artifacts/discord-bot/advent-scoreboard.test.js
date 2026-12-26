@@ -9,7 +9,7 @@ const build = vm.runInNewContext(`(${source.slice(start, end).trim()})`);
 const renderStart = end;
 const renderEnd = source.indexOf('  function renderAdventSubmissions(', renderStart);
 const score = (submissions, run) => JSON.parse(JSON.stringify(build(submissions, run)));
-const entry = (userId, day, status, username = userId) => ({ userId, username, day, status });
+const entry = (userId, day, status, username = userId, rsn = '') => ({ userId, username, rsn, day, status });
 
 test('advent scoreboard counts distinct approved days and ranks ties equally', () => {
   const { rows } = score([
@@ -43,7 +43,10 @@ test('advent scoreboard handles reset, invalid entries, and duplicate display na
 
 test('advent scoreboard renders only Place, RSN, and Score', () => {
   const host = { innerHTML: '' };
-  const submissions = [entry('a', 1, 'approved', 'Alpha'), entry('b', 1, 'approved', 'Beta')];
+  const submissions = [
+    entry('a', 1, 'approved', 'DiscordAlpha', 'Alpha RSN'),
+    entry('b', 1, 'approved', 'DiscordBeta', 'Beta RSN'),
+  ];
   const context = {
     document: { getElementById: id => id === 'advent-scoreboard' ? host : null },
     adventState: { submissions, run: { state: 'running', day: 2 } },
@@ -52,7 +55,8 @@ test('advent scoreboard renders only Place, RSN, and Score', () => {
   };
   vm.runInNewContext(`(${source.slice(renderStart, renderEnd).trim()})`, context)();
   assert.match(host.innerHTML, /<th scope="col">Place<\/th><th scope="col">RSN<\/th><th scope="col">Score<\/th>/);
-  assert.match(host.innerHTML, /<td>1<\/td><td>Alpha<\/td><td>1<\/td>/);
-  assert.match(host.innerHTML, /<td>1<\/td><td>Beta<\/td><td>1<\/td>/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Alpha RSN<\/td><td>1<\/td>/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Beta RSN<\/td><td>1<\/td>/);
+  assert.doesNotMatch(host.innerHTML, /DiscordAlpha|DiscordBeta/);
   assert.doesNotMatch(host.innerHTML, /Missed|Completed \/ 25|<details>/);
 });

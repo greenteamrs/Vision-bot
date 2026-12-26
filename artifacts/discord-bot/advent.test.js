@@ -78,6 +78,7 @@ function fixture(initialTime = START) {
   const AdventTest = fakeModel({ defaults, unique: ['_id'] });
   const AdventSubmission = fakeModel({ unique: ['runId', 'day', 'userId'] });
   const AdventAnnouncement = fakeModel({ unique: ['runId', 'day'] });
+  const rsnByUserId = new Map();
   const imageFiles = new Map();
   let fileSeq = 0;
   const imageStore = {
@@ -116,6 +117,9 @@ function fixture(initialTime = START) {
   };
   const service = createAdventService({
     client, AdventTest, AdventSubmission, AdventAnnouncement, imageStore, now: () => time,
+    loadUserRsns: async userIds => new Map(userIds
+      .filter(userId => rsnByUserId.has(userId))
+      .map(userId => [userId, rsnByUserId.get(userId)])),
     listChannels: async () => {
       if (f.channelListError) throw new Error('Discord API unavailable');
       const found = [...channelRecords.values()].filter(record =>
@@ -166,7 +170,7 @@ function fixture(initialTime = START) {
     });
   }
   Object.assign(f, {
-    service, api, message, sent, replies, AdventTest, AdventSubmission, AdventAnnouncement, imageFiles,
+    service, api, message, sent, replies, AdventTest, AdventSubmission, AdventAnnouncement, imageFiles, rsnByUserId,
     advance: milliseconds => { time += milliseconds; },
   });
   return f;
@@ -612,6 +616,20 @@ test('first read seeds idle test config and does not send any Discord messages',
   assert.equal(response.data.run.state, 'idle');
   assert.equal(response.data.config.challenges.length, 25);
   assert.equal(f.sent.length, 0);
+});
+
+test('dashboard snapshot adds the linked RSN without changing stored proof submissions', async () => {
+  const f = fixture();
+  f.AdventSubmission.rows.push({
+    runId: 'run-test', day: 1, userId: 'member1', username: 'DiscordName',
+    proofUrl: 'https://cdn.discordapp.com/proof.png', status: 'approved',
+  });
+  f.rsnByUserId.set('member1', 'Actual RuneScape Name');
+  const response = await f.api('GET');
+  assert.equal(response.code, 200);
+  assert.equal(response.data.submissions[0].rsn, 'Actual RuneScape Name');
+  assert.equal(response.data.submissions[0].username, 'DiscordName');
+  assert.equal(f.AdventSubmission.rows[0].rsn, undefined);
 });
 
 test('challenge edits persist, settings validate and locked moderator edits do not apply', async () => {

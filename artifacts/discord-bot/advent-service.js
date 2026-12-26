@@ -10,7 +10,7 @@ const { deliverAnnouncement } = require('./advent-delivery');
 
 function createAdventService({
   client, readBody, sendJson, dashboardEditBlocked, canAdminSubmit = () => false,
-  loadUserRsns = async () => new Map(),
+  loadUserIdentities = async () => new Map(),
   AdventTest = models.AdventTest,
   AdventSubmission = models.AdventSubmission,
   AdventAnnouncement = models.AdventAnnouncement,
@@ -187,7 +187,7 @@ function createAdventService({
       AdventAnnouncement.find({ runId: config.runId }).sort({ day: 1 }).lean(),
     ]);
     const userIds = [...new Set(submissions.map(item => String(item.userId || '')).filter(Boolean))];
-    const rsnByUserId = userIds.length ? await loadUserRsns(userIds) : new Map();
+    const identityByUserId = userIds.length ? await loadUserIdentities(userIds) : new Map();
     // Limit concurrent Discord requests while refreshing old attachment links.
     for (let i = 0; i < submissions.length; i += 5) {
       await Promise.all(submissions.slice(i, i + 5).map(freshProof));
@@ -223,7 +223,8 @@ function createAdventService({
       },
       submissions: submissions.map(item => ({
         ...item,
-        rsn: String(rsnByUserId.get(String(item.userId)) || '').trim(),
+        rsn: String(identityByUserId.get(String(item.userId))?.rsn || '').trim(),
+        discordName: String(identityByUserId.get(String(item.userId))?.discordName || item.username || '').trim(),
       })),
       announcements,
     };

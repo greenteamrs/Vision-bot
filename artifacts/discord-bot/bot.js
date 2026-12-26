@@ -874,12 +874,15 @@ const eventService = createEventService({
 });
 const adventService = createAdventService({
   client, readBody, sendJson, dashboardEditBlocked,
-  loadUserRsns: async userIds => {
+  loadUserIdentities: async userIds => {
     const linkedUsers = await User.find({ userId: { $in: userIds } })
-      .select('userId rsName rsNames').lean();
+      .select('userId username rsName rsNames').lean();
     return new Map(linkedUsers.map(user => [
-      String(user.userId), String(user.rsName || user.rsNames?.at(-1) || '').trim(),
-    ]).filter(([, rsn]) => rsn));
+      String(user.userId), {
+        rsn: String(user.rsName || user.rsNames?.at(-1) || '').trim(),
+        discordName: String(user.username || '').trim(),
+      },
+    ]).filter(([, identity]) => identity.rsn || identity.discordName));
   },
   canAdminSubmit: interaction => hasModsRole(interaction.member),
 });

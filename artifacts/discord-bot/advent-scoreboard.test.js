@@ -55,8 +55,7 @@ test('advent scoreboard renders only Place, RSN, and Score', () => {
   };
   vm.runInNewContext(`(${source.slice(renderStart, renderEnd).trim()})`, context)();
   assert.match(host.innerHTML, /<th scope="col">Place<\/th><th scope="col">RSN<\/th><th scope="col">Score<\/th>/);
-  assert.match(host.innerHTML, /<td>1<\/td><td>Alpha RSN<\/td><td>1<\/td>/);
-  assert.match(host.innerHTML, /<td>1<\/td><td>Beta RSN<\/td><td>1<\/td>/);
-  assert.doesNotMatch(host.innerHTML, /DiscordAlpha|DiscordBeta/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Alpha RSN<span class="advent-score-discord">Discord: DiscordAlpha<\/span><\/td><td>1<\/td>/);
+  assert.match(host.innerHTML, /<td>1<\/td><td>Beta RSN<span class="advent-score-discord">Discord: DiscordBeta<\/span><\/td><td>1<\/td>/);
   assert.doesNotMatch(host.innerHTML, /Missed|Completed \/ 25|<details>/);
 });

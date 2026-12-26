@@ -474,6 +474,7 @@
   #advent-scoreboard th:last-child,#advent-scoreboard td:last-child { width:92px;text-align:right; }
   #advent-scoreboard td:first-child { color:#d8bd7c;font-weight:700; }
   #advent-scoreboard td:last-child { color:#86c7bb;font-weight:700;font-variant-numeric:tabular-nums; }
+  .advent-score-discord { display:block;color:#91a49b;font-size:.75rem;font-weight:400;margin-top:3px; }
   .advent-submissions { display:flex;flex-direction:column;gap:10px; }
   .advent-submission { display:grid;grid-template-columns:94px minmax(0,1fr);gap:13px;padding:11px;background:#131d1a;border:1px solid #2a3a34;border-radius:8px; }
   .advent-thumb { width:94px;height:80px;object-fit:cover;border-radius:6px;background:#0c1411;border:1px solid #2a3a34; }
@@ -4080,10 +4081,15 @@
       if (!item.userId || !Number.isInteger(day) || day < 1 || day > 25 || !priority[item.status]) continue;
       const key = String(item.userId);
       if (!members.has(key)) members.set(key, {
-        userId: key, username: item.username || key, rsn: String(item.rsn || '').trim(), days: {},
+        userId: key, username: item.username || key,
+        discordName: String(item.discordName || item.username || '').trim(),
+        rsn: String(item.rsn || '').trim(), days: {},
       });
       const member = members.get(key);
       if (!member.rsn && item.rsn) member.rsn = String(item.rsn).trim();
+      if (!member.discordName && (item.discordName || item.username)) {
+        member.discordName = String(item.discordName || item.username).trim();
+      }
       if ((priority[member.days[day]] || 0) < priority[item.status]) member.days[day] = item.status;
     }
     const rows = [...members.values()].map(member => ({
@@ -4091,7 +4097,7 @@
       points: Object.values(member.days).filter(status => status === 'approved').length,
       missed: Array.from({ length: elapsed }, (_, i) => i + 1).filter(day => member.days[day] !== 'approved').length,
     })).sort((a, b) => b.points - a.points
-      || (a.rsn || a.username).localeCompare(b.rsn || b.username)
+      || (a.rsn || a.discordName).localeCompare(b.rsn || b.discordName)
       || a.userId.localeCompare(b.userId));
     let place = 0;
     let previousPoints = null;
@@ -4112,7 +4118,7 @@
       host.innerHTML = '<div class="advent-empty">No participants yet. Members will appear after submitting their first picture.</div>'; return;
     }
     host.innerHTML = `<div style="overflow-x:auto"><table class="advent-score-table" style="width:100%"><thead><tr><th scope="col">Place</th><th scope="col">RSN</th><th scope="col">Score</th></tr></thead><tbody>${rows.map(row =>
-      `<tr><td>${row.place}</td><td>${esc(row.rsn || 'Not linked')}</td><td>${row.points}</td></tr>`
+      `<tr><td>${row.place}</td><td>${esc(row.rsn || 'Not linked')}<span class="advent-score-discord">Discord: ${esc(row.discordName || 'Unknown')}</span></td><td>${row.points}</td></tr>`
     ).join('')}</tbody></table></div>`;
   }
   function renderAdventSubmissions() {

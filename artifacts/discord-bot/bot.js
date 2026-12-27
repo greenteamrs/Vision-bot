@@ -57,6 +57,7 @@ const { hasVisionariesRole, createRankMemberScope } = require('./rank-members');
 const { womRankUpdates, resolvePermanentRank, unknownPermanentRanks } = require('./rank-history');
 const {
   buildUnlinkedWomUsers,
+  filterUsersToWomGroup,
   fetchWomMemberships,
   isPrimaryRsn,
   membershipRank,
@@ -3202,6 +3203,7 @@ const server = http.createServer(async (req, res) => {
       const search = url.searchParams.get('search') || '';
       const page = parseInt(url.searchParams.get('page') || '1');
       const limit = 25;
+      const visionOnly = url.searchParams.get('visionOnly') === 'true';
       const query = search
         ? { $or: [{ username: { $regex: search, $options: 'i' } }, { rsName: { $regex: search, $options: 'i' } }, { rsNames: new RegExp(search, 'i') }] }
         : {};
@@ -3212,7 +3214,10 @@ const server = http.createServer(async (req, res) => {
       const settings = await getSettings();
       const womResult = await getWomMemberships(String(settings.womGroupId || '').trim());
       const unlinkedUsers = womResult.error ? [] : buildUnlinkedWomUsers(womResult.memberships, linkedUsers);
-      const allUsers = [...linkedUsers, ...unlinkedUsers];
+      const matchedUsers = visionOnly
+        ? (womResult.error ? [] : filterUsersToWomGroup(linkedUsers, womResult.memberships))
+        : linkedUsers;
+      const allUsers = [...matchedUsers, ...unlinkedUsers];
       const fallbackSearch = search.trim().toLowerCase();
       const filteredUsers = fallbackSearch
         ? allUsers.filter(user => [
@@ -3249,6 +3254,7 @@ const server = http.createServer(async (req, res) => {
         page,
         pages: Math.ceil(total / limit),
         womMembershipError: womResult.error || '',
+        visionOnly,
       });
       return;
     }

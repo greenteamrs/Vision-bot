@@ -1067,6 +1067,7 @@
         <div id="user-rank-check-results" role="status" style="display:none;margin:0 0 16px;padding:12px 14px;border:1px solid #334155;border-radius:8px;background:#111827;color:#d1d5db;"></div>
         <div class="search-row">
           <input type="text" id="user-search" placeholder="Search by username or RS name..." oninput="debounceSearch()" />
+          <button class="btn-edit" id="btn-users-vision-filter" type="button" aria-pressed="false" onclick="toggleVisionOnlyUsers()">Show Vision members only</button>
         </div>
         <p style="color:#888;font-size:0.85rem;margin-bottom:12px;">Current Rank comes from Wise Old Man. DropTracker: ✓ confirmed in the last successful member sync; ✕ not confirmed. Use the sync buttons above to refresh.</p>
         <p style="color:#888;font-size:0.85rem;margin-bottom:12px;">OSRS stats use the current RSN (not a sum of alternate accounts). Total level and collection-log count update first from WOM where available. Combat Achievements then sync separately from RuneProfile, which needs a synced RuneProfile plugin; RuneProfile also fills stats missing from WOM. Automatic refresh runs on bot startup and every 12 hours. Manual values stay until cleared in Edit; locked values are skipped by sync.</p>
@@ -1202,6 +1203,7 @@
   let searchTimer = null;
   let userSort = 'level';
   let userSortDir = 'desc';
+  let visionOnlyUsers = false;
   let currentRanks = [];
   let calendarEvents = [];
   let calendarView = 'month';
@@ -1712,6 +1714,16 @@
     searchTimer = setTimeout(() => loadUsers(1), 350);
   }
 
+  function toggleVisionOnlyUsers() {
+    visionOnlyUsers = !visionOnlyUsers;
+    const button = document.getElementById('btn-users-vision-filter');
+    button.setAttribute('aria-pressed', String(visionOnlyUsers));
+    button.textContent = visionOnlyUsers ? 'Vision filter on · Show all users' : 'Show Vision members only';
+    button.style.color = visionOnlyUsers ? '#86efac' : '';
+    button.style.borderColor = visionOnlyUsers ? '#166534' : '';
+    loadUsers(1);
+  }
+
   function setUserSort(field) {
     if (userSort === field) {
       userSortDir = userSortDir === 'asc' ? 'desc' : 'asc';
@@ -1740,7 +1752,7 @@
   async function loadUsers(page) {
     currentPage = page;
     const search = document.getElementById('user-search').value;
-    const res = await api('GET', `/api/users?page=${page}&search=${encodeURIComponent(search)}&sort=${userSort}&dir=${userSortDir}`);
+    const res = await api('GET', `/api/users?page=${page}&search=${encodeURIComponent(search)}&sort=${userSort}&dir=${userSortDir}&visionOnly=${visionOnlyUsers}`);
     if (!res.ok) throw new Error(`Users request failed (HTTP ${res.status}).`);
     const data = await res.json();
     updateSortArrows();

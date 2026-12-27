@@ -67,18 +67,20 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
     'users-table-body': { innerHTML: '' },
     'user-list-status': { textContent: '', style: {} },
   };
+  const requests = [];
   const context = vm.createContext({
     document: { getElementById: id => nodes[id] },
-    api: async () => ({ ok: true, json: async () => ({
+    api: async (method, url) => { requests.push({ method, url }); return { ok: true, json: async () => ({
       users: [
         { userId: '1', womRank: 'Veteran', droptrackerSetup: true },
         { userId: '2', droptrackerSetup: false },
         { _id: 'unlinked:test player', rsName: 'Test Player', rsNames: ['Test Player'], womRank: 'Member', isUnlinkedRsn: true },
       ], pages: 1,
-    }) }),
+    }) }; },
     updateSortArrows() {}, renderPagination() {},
     esc: value => String(value), escAttr: value => String(value),
     userSort: 'level', userSortDir: 'desc',
+    visionOnlyUsers: true,
     memberStatsRefreshing: new Set(),
   });
   vm.runInContext(html.slice(html.indexOf('  async function loadUsers('), html.indexOf('  function renderPagination(')), context);
@@ -91,6 +93,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
   assert.match(nodes['users-table-body'].innerHTML, /Not linked/);
   assert.match(nodes['users-table-body'].innerHTML, /Test Player/);
   assert.match(nodes['users-table-body'].innerHTML, /<td style="display:flex;gap:6px;">\s*<span style="color:#555;">—<\/span>/);
+  assert.match(requests[0].url, /visionOnly=true/);
 });
 
 test('unlinked RSN control opens the Discord member picker and submits the chosen user', () => {
@@ -103,4 +106,13 @@ test('unlinked RSN control opens the Discord member picker and submits the chose
   assert.match(bot, /pathname === '\/api\/discord\/members'/);
   assert.match(bot, /pathname === '\/api\/users\/link-rsn'/);
   assert.match(bot, /dashboardEditBlocked\(authUser, res, \[`user\.\$\{userId\}\.rsNames`\]\)/);
+});
+
+test('Vision-only Users filter is wired through to the WOM-backed API', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+  const bot = fs.readFileSync(path.join(__dirname, 'bot.js'), 'utf8');
+  assert.match(html, /Show Vision members only/);
+  assert.match(html, /visionOnly=\$\{visionOnlyUsers\}/);
+  assert.match(bot, /url\.searchParams\.get\('visionOnly'\) === 'true'/);
+  assert.match(bot, /filterUsersToWomGroup\(linkedUsers, womResult\.memberships\)/);
 });

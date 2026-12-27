@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   buildUnlinkedWomUsers,
+  filterUsersToWomGroup,
   fetchWomMemberships,
   isPrimaryRsn,
 } = require('./wom-members');
@@ -39,6 +40,19 @@ test('unlinked WOM members appear once and linked alternate RSNs stay linked', (
     xp: 0,
     lootPoints: 0,
   });
+});
+
+test('Vision filter keeps a linked Discord user when any saved RSN is a WOM member', () => {
+  const users = [
+    { userId: 'member', rsNames: ['Old Account', 'Clan Main'] },
+    { userId: 'past-member', rsNames: ['Retired Account'] },
+    { userId: 'no-rsn' },
+  ];
+  const memberships = [{ player: { username: 'clan main' } }];
+  assert.deepEqual(
+    filterUsersToWomGroup(users, memberships).map(user => user.userId),
+    ['member'],
+  );
 });
 
 test('WOM member fetch supports memberships and group-detail response formats', async () => {

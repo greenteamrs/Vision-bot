@@ -51,6 +51,14 @@ function buildUnlinkedWomUsers(memberships, users) {
   return [...unlinked.values()];
 }
 
+function filterUsersToWomGroup(users, memberships) {
+  const womNames = new Set((memberships || []).map(membership => normalizeRsn(membershipRsn(membership))));
+  womNames.delete('');
+  return (users || []).filter(user =>
+    [user.rsName, ...(user.rsNames || [])].some(name => womNames.has(normalizeRsn(name))),
+  );
+}
+
 async function fetchWomMemberships(groupId, fetchImpl = fetch) {
   const id = String(groupId || '').trim();
   if (!id) return { memberships: [], error: 'No WOM Group ID set.' };
@@ -100,6 +108,7 @@ async function fetchWomMemberships(groupId, fetchImpl = fetch) {
 
 module.exports = {
   buildUnlinkedWomUsers,
+  filterUsersToWomGroup,
   fetchWomMemberships,
   isPrimaryRsn,
   membershipRank,

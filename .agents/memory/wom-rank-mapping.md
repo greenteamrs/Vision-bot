@@ -41,6 +41,12 @@ For users with multiple linked RSNs, the first saved RSN is the authoritative WO
 
 **How to apply:** Continue updating clan join-date data from WOM memberships, but only apply WOM rank-history updates when the membership RSN matches the first saved RSN. Preserve this order during dashboard linking.
 
+The Users list's Vision-only filter defines current membership by matching any saved RSN to the configured WOM group. Keep unmatched WOM members visible as unlinked entries.
+
+**Why:** The user asked to filter the list to current Vision members by checking their RSNs.
+
+**How to apply:** Use WOM group membership for this dashboard filter, not Discord role membership.
+
 Manual `/checkranks` and dashboard checks are audits, not notification jobs. They should report every user whose configured numeric thresholds qualify them for a notification-enabled rank above their recorded WOM rank, regardless of notification history.
 
 The user reiterated that `/checkranks` must return all eligible Visionaries members, ignoring notification-disabled promotion tiers. Do not truncate the Discord results; split long output into multiple messages.

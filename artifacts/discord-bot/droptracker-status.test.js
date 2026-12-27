@@ -65,6 +65,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
   const nodes = {
     'user-search': { value: '' },
     'users-table-body': { innerHTML: '' },
+    'user-list-status': { textContent: '', style: {} },
   };
   const context = vm.createContext({
     document: { getElementById: id => nodes[id] },
@@ -72,6 +73,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
       users: [
         { userId: '1', womRank: 'Veteran', droptrackerSetup: true },
         { userId: '2', droptrackerSetup: false },
+        { _id: 'unlinked:test player', rsName: 'Test Player', rsNames: ['Test Player'], womRank: 'Member', isUnlinkedRsn: true },
       ], pages: 1,
     }) }),
     updateSortArrows() {}, renderPagination() {},
@@ -86,4 +88,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
   assert.match(nodes['users-table-body'].innerHTML, /✓/);
   assert.match(nodes['users-table-body'].innerHTML, /✕/);
   assert.match(nodes['users-table-body'].innerHTML, /Missing RSN/);
+  assert.match(nodes['users-table-body'].innerHTML, /Not linked/);
+  assert.match(nodes['users-table-body'].innerHTML, /Test Player/);
+  assert.match(nodes['users-table-body'].innerHTML, /<td style="display:flex;gap:6px;">\s*<span style="color:#555;">—<\/span>/);
 });

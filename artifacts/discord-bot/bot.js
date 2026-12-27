@@ -54,6 +54,13 @@ const {
 } = require('./rank-audit');
 const { hasVisionariesRole, createRankMemberScope } = require('./rank-members');
 const { womRankUpdates, resolvePermanentRank, unknownPermanentRanks } = require('./rank-history');
+const {
+  buildUnlinkedWomUsers,
+  fetchWomMemberships,
+  isPrimaryRsn,
+  membershipRank,
+  membershipRsn,
+} = require('./wom-members');
 const { buildPriorityUpdates, withPriorityLevels } = require('./rank-priority');
 const { STAT_FIELDS, manualStatUpdates, createUserStatsService } = require('./user-stats');
 const { hasFixedImpRank, meetsRankRequirements, automaticRequirements } = require('./rank-requirements');
@@ -631,59 +638,38 @@ function daysInClan(user) {
   return Math.floor((Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24));
 }
 
+let womMembershipCache = { groupId: '', expiresAt: 0, memberships: [] };
+const WOM_MEMBERSHIP_CACHE_MS = 2 * 60 * 1000;
+
+async function getWomMemberships(groupId, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && womMembershipCache.groupId === String(groupId) &&
+      womMembershipCache.expiresAt > now) {
+    return { memberships: womMembershipCache.memberships, error: '' };
+  }
+  const result = await fetchWomMemberships(groupId);
+  if (!result.error) {
+    womMembershipCache = {
+      groupId: String(groupId),
+      expiresAt: now + WOM_MEMBERSHIP_CACHE_MS,
+      memberships: result.memberships,
+    };
+  }
+  return result;
+}
+
 async function syncWomMembers() {
   const s = await getSettings();
   const groupId = String(s.womGroupId || '').trim();
   if (!groupId) return { updated: 0, total: 0, error: 'No WOM Group ID set. Add it in XP Settings.' };
 
-  const headers = { 'User-Agent': 'VisionaryBot/1.0', 'x-user-agent': 'VisionaryBot/1.0' };
-
-  // Helper to fetch with error handling
-  async function womFetch(url) {
-    try {
-      const r = await fetch(url, { headers });
-      return r;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  // Try the dedicated memberships endpoint first, then fall back to group details
-  let memberships = null;
-
-  // Attempt 1: /groups/{id}/memberships (paginate if needed)
-  const mUrl = `https://api.wiseoldman.net/v2/groups/${groupId}/memberships?limit=500`;
-  const mRes = await womFetch(mUrl);
-  if (mRes && mRes.ok) {
-    const body = await mRes.json();
-    memberships = Array.isArray(body) ? body
-      : Array.isArray(body.memberships) ? body.memberships
-      : Array.isArray(body.data) ? body.data
-      : null;
-  }
-
-  // Attempt 2: /groups/{id} — WOM embeds memberships in the group detail response
-  if (!memberships) {
-    const gRes = await womFetch(`https://api.wiseoldman.net/v2/groups/${groupId}`);
-    if (!gRes) return { updated: 0, total: 0, error: 'Network error reaching WOM API.' };
-    if (gRes.status === 404) {
-      return { updated: 0, total: 0, error: `WOM group "${groupId}" not found. Check the Group ID in XP Settings (should be a number, e.g. 1234).` };
-    }
-    if (!gRes.ok) {
-      return { updated: 0, total: 0, error: `WOM API error ${gRes.status} for group "${groupId}".` };
-    }
-    const gBody = await gRes.json();
-    memberships = Array.isArray(gBody.memberships) ? gBody.memberships
-      : Array.isArray(gBody.members) ? gBody.members
-      : null;
-  }
-
-  if (!memberships) return { updated: 0, total: 0, error: 'Could not read memberships from WOM API. The API response format may have changed.' };
+  const { memberships, error } = await getWomMemberships(groupId, true);
+  if (error) return { updated: 0, total: 0, error };
 
   const configuredRanks = await Rank.find().lean();
   let updated = 0;
   for (const m of memberships) {
-    const rsName = m.player?.displayName || m.player?.username;
+    const rsName = membershipRsn(m);
     if (!rsName || !m.createdAt) continue;
 
     const user = await User.findOne({
@@ -695,15 +681,16 @@ async function syncWomMembers() {
     if (!user) continue;
 
     const newDate = new Date(m.createdAt);
-    const rawWomRank = m.role ?? m.rank ?? m.groupRole ?? m.memberRole ?? '';
-    const womRank = typeof rawWomRank === 'string'
-      ? rawWomRank.trim()
-      : String(rawWomRank?.name || rawWomRank?.title || '').trim();
     const updates = {};
     if (!user.joinedClanAt || Math.abs(user.joinedClanAt - newDate) > 1000) {
       updates.joinedClanAt = newDate;
     }
-    Object.assign(updates, womRankUpdates(user, womRank, configuredRanks));
+    // A member can link several game accounts. Their first saved RSN is the
+    // canonical WOM identity so later alternate-account memberships cannot
+    // overwrite the rank shown on their Discord user record.
+    if (isPrimaryRsn(user, rsName)) {
+      Object.assign(updates, womRankUpdates(user, membershipRank(m), configuredRanks));
+    }
     if (Object.keys(updates).length > 0) {
       await User.updateOne({ _id: user._id }, { $set: updates });
       updated++;
@@ -3105,20 +3092,48 @@ const server = http.createServer(async (req, res) => {
       const validSorts = { username: 1, rsName: 1, level: 1, xp: 1, lootPoints: 1, totalLevel: 1, collectionLogCount: 1, combatAchievementPoints: 1 };
       const rawSort = url.searchParams.get('sort');
       const sortDir = url.searchParams.get('dir') === 'asc' ? 1 : -1;
-      let sortObj;
-      if (rawSort === 'daysInClan') {
-        // Oldest joinedClanAt = most days in clan; nulls last
-        const clanDir = sortDir === -1 ? 1 : -1; // invert: "desc days" = earliest date first
-        sortObj = { joinedClanAt: clanDir };
-      } else {
-        const sortField = validSorts.hasOwnProperty(rawSort) ? rawSort : 'level';
-        sortObj = { [sortField]: sortDir };
-        if (sortField !== 'level') sortObj.level = -1;
-        if (sortField !== 'xp') sortObj.xp = -1;
-      }
-      const total = await User.countDocuments(query);
-      const users = await User.find(query).sort(sortObj).skip((page - 1) * limit).limit(limit);
-      sendJson(res, 200, { users, total, page, pages: Math.ceil(total / limit) });
+      const linkedUsers = await User.find(query).lean();
+      const settings = await getSettings();
+      const womResult = await getWomMemberships(String(settings.womGroupId || '').trim());
+      const unlinkedUsers = womResult.error ? [] : buildUnlinkedWomUsers(womResult.memberships, linkedUsers);
+      const allUsers = [...linkedUsers, ...unlinkedUsers];
+      const fallbackSearch = search.trim().toLowerCase();
+      const filteredUsers = fallbackSearch
+        ? allUsers.filter(user => [
+          user.username,
+          user.rsName,
+          ...(user.rsNames || []),
+        ].some(value => String(value || '').toLowerCase().includes(fallbackSearch)))
+        : allUsers;
+      const sortField = rawSort === 'daysInClan' ? 'joinedClanAt'
+        : validSorts[rawSort] ? rawSort : 'level';
+      filteredUsers.sort((a, b) => {
+        const aValue = a[sortField] ?? '';
+        const bValue = b[sortField] ?? '';
+        const aMissing = aValue === '';
+        const bMissing = bValue === '';
+        if (aMissing !== bMissing) return aMissing ? 1 : -1;
+        const comparison = aValue instanceof Date || bValue instanceof Date
+          ? (new Date(aValue).getTime() || 0) - (new Date(bValue).getTime() || 0)
+          : typeof aValue === 'number' && typeof bValue === 'number'
+            ? aValue - bValue
+            : String(aValue).localeCompare(String(bValue), undefined, { numeric: true, sensitivity: 'base' });
+        if (comparison !== 0) return comparison * (sortField === 'joinedClanAt' ? -sortDir : sortDir);
+        if (sortField === 'level') {
+          const xpComparison = Number(a.xp || 0) - Number(b.xp || 0);
+          if (xpComparison !== 0) return xpComparison * sortDir;
+        }
+        return String(a.rsName || a.username || '').localeCompare(String(b.rsName || b.username || ''), undefined, { sensitivity: 'base' });
+      });
+      const total = filteredUsers.length;
+      const users = filteredUsers.slice((page - 1) * limit, page * limit);
+      sendJson(res, 200, {
+        users,
+        total,
+        page,
+        pages: Math.ceil(total / limit),
+        womMembershipError: womResult.error || '',
+      });
       return;
     }
 

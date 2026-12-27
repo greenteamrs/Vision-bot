@@ -1071,6 +1071,7 @@
         <p style="color:#888;font-size:0.85rem;margin-bottom:12px;">Current Rank comes from Wise Old Man. DropTracker: ✓ confirmed in the last successful member sync; ✕ not confirmed. Use the sync buttons above to refresh.</p>
         <p style="color:#888;font-size:0.85rem;margin-bottom:12px;">OSRS stats use the current RSN (not a sum of alternate accounts). Total level and collection-log count update first from WOM where available. Combat Achievements then sync separately from RuneProfile, which needs a synced RuneProfile plugin; RuneProfile also fills stats missing from WOM. Automatic refresh runs on bot startup and every 12 hours. Manual values stay until cleared in Edit; locked values are skipped by sync.</p>
         <p id="user-stats-status" role="status" style="color:#c4b5fd;font-size:0.85rem;margin-bottom:12px;"></p>
+        <p id="user-list-status" role="status" style="display:none;color:#fca5a5;font-size:0.85rem;margin-bottom:12px;"></p>
         <div class="card" style="padding: 0; overflow-x: auto;">
           <table>
             <thead id="users-thead">
@@ -1727,6 +1728,11 @@
     updateSortArrows();
 
     const tbody = document.getElementById('users-table-body');
+    const listStatus = document.getElementById('user-list-status');
+    listStatus.textContent = data.womMembershipError
+      ? `Could not load unlinked Wise Old Man members: ${data.womMembershipError}`
+      : '';
+    listStatus.style.display = data.womMembershipError ? 'block' : 'none';
     if (!data.users || data.users.length === 0) {
       tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:20px;color:#888;">No users found.</td></tr>';
     } else {
@@ -1737,8 +1743,15 @@
         const daysCell = days !== null
           ? `<span style="color:#c4b5fd;font-weight:600">${days}</span><span style="color:#555;font-size:0.78rem"> d</span>`
           : `<span style="color:#444">—</span>`;
+        const usernameCell = u.isUnlinkedRsn
+          ? `<span style="color:#f87171;font-weight:800;" title="This Wise Old Man RSN is not linked to a Discord user" aria-label="Not linked to Discord">✕</span> <span style="color:#fca5a5;">Not linked</span>`
+          : esc(u.username || u.userId);
+        const actionCell = u.isUnlinkedRsn ? '<span style="color:#555;">—</span>' : `
+            <button class="btn-edit" onclick="openEditModal(${JSON.stringify(u).replace(/"/g, '&quot;')})">Edit</button>
+            <button class="btn-edit" data-lock-action-key="user.${escAttr(u.userId)}.refreshStats" data-action-disabled="${!String(u.rsName || u.rsNames?.at(-1) || '').trim() || memberStatsRefreshing.has(u.userId)}" onclick="refreshMemberStats('${escAttr(u.userId)}', this)" ${String(u.rsName || u.rsNames?.at(-1) || '').trim() && !memberStatsRefreshing.has(u.userId) ? '' : 'disabled'}>${memberStatsRefreshing.has(u.userId) ? 'Refreshing…' : 'Refresh stats'}</button>
+            <button class="btn-edit" data-lock-action-key="user.${escAttr(u.userId)}.delete" style="color:#f87171;border-color:#7f1d1d;" onclick="deleteUser('${esc(u.userId)}', '${esc(u.username || u.userId)}')">Delete</button>`;
         return `<tr>
-          <td>${esc(u.username || u.userId)}</td>
+          <td>${usernameCell}</td>
           <td style="color:#888">${esc(names.join(', ') || 'Missing RSN')}</td>
           <td>${esc(u.womRank || 'Unknown')}${u.permanentRank && u.permanentRank !== u.womRank ? `<br><small style="color:#a78bfa;">Original: ${esc(u.permanentRank)}</small>` : ''}</td>
           <td><span style="color:${u.droptrackerSetup === true ? '#4ade80' : '#f87171'};font-weight:700;" aria-label="${u.droptrackerSetup === true ? 'DropTracker confirmed' : 'DropTracker not confirmed'}" title="${u.droptrackerSetup === true ? 'Confirmed in last successful DropTracker sync' : 'No confirmed DropTracker setup — sync members to refresh'}">${u.droptrackerSetup === true ? '✓' : '✕'}</span></td>
@@ -1748,9 +1761,7 @@
           <td>${u.lootPoints}</td>
           <td>${daysCell}</td>
           <td style="display:flex;gap:6px;">
-            <button class="btn-edit" onclick="openEditModal(${JSON.stringify(u).replace(/"/g, '&quot;')})">Edit</button>
-            <button class="btn-edit" data-lock-action-key="user.${escAttr(u.userId)}.refreshStats" data-action-disabled="${!String(u.rsName || u.rsNames?.at(-1) || '').trim() || memberStatsRefreshing.has(u.userId)}" onclick="refreshMemberStats('${escAttr(u.userId)}', this)" ${String(u.rsName || u.rsNames?.at(-1) || '').trim() && !memberStatsRefreshing.has(u.userId) ? '' : 'disabled'}>${memberStatsRefreshing.has(u.userId) ? 'Refreshing…' : 'Refresh stats'}</button>
-            <button class="btn-edit" data-lock-action-key="user.${escAttr(u.userId)}.delete" style="color:#f87171;border-color:#7f1d1d;" onclick="deleteUser('${esc(u.userId)}', '${esc(u.username || u.userId)}')">Delete</button>
+            ${actionCell}
           </td>
         </tr>`;
       }).join('');

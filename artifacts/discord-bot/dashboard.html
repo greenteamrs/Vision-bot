@@ -1822,7 +1822,7 @@
     document.getElementById('rsn-link-name').textContent = rsnBeingLinked;
     document.getElementById('discord-member-search').value = '';
     document.getElementById('discord-member-options').innerHTML = '<div style="padding:12px;color:#888;">Loading Discord members…</div>';
-    document.getElementById('rsn-link-modal').classList.add('active');
+    document.getElementById('rsn-link-modal').classList.add('open');
     try {
       const res = await api('GET', '/api/discord/members');
       const data = await res.json();
@@ -1856,7 +1856,7 @@
   }
 
   function closeRsnLinkModal() {
-    document.getElementById('rsn-link-modal').classList.remove('active');
+    document.getElementById('rsn-link-modal').classList.remove('open');
     rsnBeingLinked = '';
   }
 

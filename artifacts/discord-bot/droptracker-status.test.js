@@ -101,6 +101,8 @@ test('unlinked RSN control opens the Discord member picker and submits the chose
   const bot = fs.readFileSync(path.join(__dirname, 'bot.js'), 'utf8');
   assert.match(html, /onclick="openRsnLinkModal\(/);
   assert.match(html, /Search Discord members/);
+  assert.match(html, /rsn-link-modal'\)\.classList\.add\('open'\)/);
+  assert.match(html, /rsn-link-modal'\)\.classList\.remove\('open'\)/);
   assert.match(html, /\/api\/discord\/members/);
   assert.match(html, /\/api\/users\/link-rsn/);
   assert.match(bot, /pathname === '\/api\/discord\/members'/);
@@ -115,4 +117,41 @@ test('Vision-only Users filter is wired through to the WOM-backed API', () => {
   assert.match(html, /visionOnly=\$\{visionOnlyUsers\}/);
   assert.match(bot, /url\.searchParams\.get\('visionOnly'\) === 'true'/);
   assert.match(bot, /filterUsersToWomGroup\(linkedUsers, womResult\.memberships\)/);
+});
+
+test('clicking an unlinked RSN opens the modal and loads Discord choices', async () => {
+  const html = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+  const nodes = {
+    'rsn-link-name': { textContent: '' },
+    'discord-member-search': { value: '' },
+    'discord-member-options': { innerHTML: '' },
+    'rsn-link-modal': {
+      classList: {
+        add: value => { nodes['rsn-link-modal'].openedWith = value; },
+        remove: value => { nodes['rsn-link-modal'].closedWith = value; },
+      },
+    },
+  };
+  const requests = [];
+  const context = vm.createContext({
+    document: { getElementById: id => nodes[id] },
+    api: async (method, url) => {
+      requests.push({ method, url });
+      return { ok: true, json: async () => ({ members: [
+        { id: '12345678901234567', username: 'vision_member', displayName: 'Member Nickname' },
+      ] }) };
+    },
+    esc: value => String(value),
+    escAttr: value => String(value),
+  });
+  const start = html.indexOf('  let discordMemberChoices = [];');
+  const end = html.indexOf('  async function linkRsnToDiscordUser(', start);
+  vm.runInContext(html.slice(start, end), context);
+  await vm.runInContext("openRsnLinkModal('Test RSN')", context);
+  assert.equal(nodes['rsn-link-modal'].openedWith, 'open');
+  assert.equal(nodes['rsn-link-name'].textContent, 'Test RSN');
+  assert.equal(requests[0].url, '/api/discord/members');
+  assert.match(nodes['discord-member-options'].innerHTML, /vision_member/);
+  vm.runInContext('closeRsnLinkModal()', context);
+  assert.equal(nodes['rsn-link-modal'].closedWith, 'open');
 });

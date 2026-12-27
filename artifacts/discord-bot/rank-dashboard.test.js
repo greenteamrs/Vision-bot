@@ -18,6 +18,10 @@ function fixture() {
     } },
     hydrateDashboardLockControls() {},
     currentRanks: [],
+    discordRoleCatalog: [],
+    discordRoleCatalogError: '',
+    rankRoleSelection: new Set(),
+    renderRankRoleOptions() {},
     closeRankModal() {}, loadRanks() {}, showToast() {},
     api: async (...args) => { requests.push(args); return { ok: true, json: async () => ({ _id: 'season' }) }; },
   });
@@ -106,4 +110,45 @@ test('editing priority level permits a shared tier and validates positive whole 
   assert.deepEqual(JSON.parse(JSON.stringify(reorder[2].priorities)), [
     { id: 'low', priorityLevel: 2 }, { id: 'high', priorityLevel: 2 },
   ]);
+});
+
+test('saving a rank includes all selected Discord role IDs', async () => {
+  const { context, nodes, requests } = fixture();
+  vm.runInContext('openRankModal()', context);
+  nodes.get('rank-name').value = 'Leader';
+  context.rankRoleSelection = new Set(['12345678901234567', '23456789012345678']);
+  await vm.runInContext('saveRank()', context);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0][2].discordRoleIds)), [
+    '12345678901234567',
+    '23456789012345678',
+  ]);
+});
+
+test('rank table displays configured Discord roles', async () => {
+  const { context, nodes } = fixture();
+  context.esc = context.escAttr = value => String(value);
+  context.api = async (_method, path) => path === '/api/ranks'
+    ? { ok: true, json: async () => [{
+      _id: 'leader', name: 'Leader', order: 1, priorityLevel: 1, minLootPoints: 0,
+      discordRoleIds: ['12345678901234567'],
+    }] }
+    : { ok: true, json: async () => ({ roles: [{ id: '12345678901234567', name: 'High Council' }] }) };
+  vm.runInContext(html.slice(html.indexOf('  async function loadRanks('), html.indexOf('  async function setRankTemporary(')), context);
+  await vm.runInContext('loadRanks()', context);
+  assert.match(nodes.get('ranks-table-body').innerHTML, /High Council/);
+});
+
+test('Users table role check identifies missing mapped roles', () => {
+  const context = vm.createContext({ esc: value => String(value), escAttr: value => String(value) });
+  vm.runInContext(html.slice(
+    html.indexOf('  function renderUserRankRoleCheck('),
+    html.indexOf('  function renderPagination('),
+  ), context);
+  const output = vm.runInContext(`renderUserRankRoleCheck({
+    status: 'missing',
+    rankName: 'Leader',
+    missingRoleNames: ['Visionaries']
+  })`, context);
+  assert.match(output, /Missing/);
+  assert.match(output, /Visionaries/);
 });

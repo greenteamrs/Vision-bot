@@ -75,3 +75,22 @@ test('concurrent first opens share one Discord member fetch', async () => {
   assert.deepEqual(first, second);
   assert.equal(fetches, 1);
 });
+
+test('manual refresh replaces the cached Discord roles with a fresh snapshot', async () => {
+  let fetches = 0;
+  const guild = guildWith(async () => {
+    fetches++;
+    const role = fetches === 1 ? '12345678901234567' : '23456789012345678';
+    return new Map([['1', {
+      ...member('1', 'alpha'),
+      roles: { cache: { map: callback => [{ id: role }].map(callback) } },
+    }]]);
+  });
+  const cache = createDiscordMemberCache();
+
+  await cache.get(guild);
+  const refreshed = await cache.refresh(guild);
+
+  assert.equal(refreshed.members[0].roleIds[0], '23456789012345678');
+  assert.equal(fetches, 2);
+});

@@ -66,6 +66,7 @@ const {
   membershipRsn,
 } = require('./wom-members');
 const { buildPriorityUpdates, withPriorityLevels } = require('./rank-priority');
+const { normalizeDiscordRoleIds, evaluateRankRoleStatus } = require('./rank-discord-roles');
 const { STAT_FIELDS, manualStatUpdates, createUserStatsService } = require('./user-stats');
 const { hasFixedImpRank, meetsRankRequirements, automaticRequirements } = require('./rank-requirements');
 const discordMemberCache = createDiscordMemberCache({
@@ -110,6 +111,7 @@ const getRankCheckUsers = createRankMemberScope({ User });
 // --- MongoDB: Rank Schema ---
 const rankSchema = new mongoose.Schema({
   name: { type: String, required: true },
+  discordRoleIds: { type: [String], default: [] },
   minDays: { type: Number, default: 0 },
   minLootPoints: { type: Number, default: 0 },
   minLevel: { type: Number, default: 0 },
@@ -563,6 +565,18 @@ const client = new Client({
   ],
   partials: [Partials.Channel],
 });
+
+async function validateRankDiscordRoleIds(value) {
+  const roleIds = normalizeDiscordRoleIds(value);
+  if (!roleIds.length) return roleIds;
+  const guild = client.guilds.cache.first();
+  if (!guild) throw new Error('The bot is not connected to the Discord server.');
+  const roles = await guild.roles.fetch();
+  if (roleIds.some(id => !roles.has(id))) {
+    throw new Error('One or more selected Discord roles are no longer available in this server.');
+  }
+  return roleIds;
+}
 
 const priceAlerts = createPriceAlertService({ client });
 const eventReminders = createEventReminderService({
@@ -3111,6 +3125,42 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/discord/roles' && req.method === 'GET') {
+      try {
+        const guild = client.guilds.cache.first();
+        if (!guild) {
+          sendJson(res, 503, { error: 'The bot is not connected to the Discord server.' });
+          return;
+        }
+        const roles = await guild.roles.fetch();
+        const choices = [...roles.values()]
+          .filter(role => role.id !== guild.id)
+          .map(role => ({ id: role.id, name: role.name, position: role.position, managed: role.managed }))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+        sendJson(res, 200, { roles: choices });
+      } catch (error) {
+        console.error('[Rank role mapping] Could not load Discord roles:', error.message);
+        sendJson(res, 503, { error: 'Could not load roles from the Discord server.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/discord/roles/refresh' && req.method === 'POST') {
+      try {
+        const guild = client.guilds.cache.first();
+        if (!guild) {
+          sendJson(res, 503, { error: 'The bot is not connected to the Discord server.' });
+          return;
+        }
+        const result = await discordMemberCache.refresh(guild);
+        sendJson(res, 200, { success: true, refreshedAt: result.fetchedAt });
+      } catch (error) {
+        console.error('[Rank role mapping] Could not refresh Discord member roles:', error.message);
+        sendJson(res, 503, { error: 'Could not refresh Discord member roles. The previous role snapshot is still available.' });
+      }
+      return;
+    }
+
     if (pathname === '/api/users/link-rsn' && req.method === 'POST') {
       try {
         const data = await readBody(req);
@@ -3290,7 +3340,37 @@ const server = http.createServer(async (req, res) => {
         return String(a.rsName || a.username || '').localeCompare(String(b.rsName || b.username || ''), undefined, { sensitivity: 'base' });
       });
       const total = filteredUsers.length;
-      const users = filteredUsers.slice((page - 1) * limit, page * limit);
+      const pageUsers = filteredUsers.slice((page - 1) * limit, page * limit);
+      const configuredRanks = await Rank.find().lean();
+      let memberDataAvailable = false;
+      let discordRoleCheckError = '';
+      const discordMembersById = new Map();
+      const roleNamesById = new Map();
+      const guild = client.guilds.cache.first();
+      if (guild) {
+        try {
+          const discordMembers = await discordMemberCache.get(guild);
+          for (const member of discordMembers) discordMembersById.set(member.id, member);
+          for (const role of guild.roles.cache.values()) roleNamesById.set(role.id, role.name);
+          memberDataAvailable = true;
+        } catch (error) {
+          discordRoleCheckError = 'Could not load Discord member roles.';
+          console.error('[Users] Could not verify Discord rank roles:', error.message);
+        }
+      } else {
+        discordRoleCheckError = 'The bot is not connected to the Discord server.';
+      }
+      const users = pageUsers.map(user => ({
+        ...user,
+        rankRoleCheck: evaluateRankRoleStatus({
+          user,
+          ranks: configuredRanks,
+          memberRoleIds: discordMembersById.get(user.userId)?.roleIds || [],
+          memberFound: discordMembersById.has(user.userId),
+          memberDataAvailable,
+          roleNamesById,
+        }),
+      }));
       sendJson(res, 200, {
         users,
         total,
@@ -3298,6 +3378,7 @@ const server = http.createServer(async (req, res) => {
         pages: Math.ceil(total / limit),
         womMembershipError: womResult.error || '',
         droptrackerMembershipError: droptrackerResult.error || '',
+        discordRoleCheckError,
         visionOnly,
       });
       return;
@@ -3469,9 +3550,11 @@ const server = http.createServer(async (req, res) => {
           'rank.create.notifyOnEligibility',
           'rank.create.isTemporary',
           'rank.create.specialRequirement',
+          'rank.create.discordRoleIds',
         ])) return;
         const rank = await Rank.create({
           name: data.name,
+          discordRoleIds: await validateRankDiscordRoleIds(data.discordRoleIds),
           minDays: Number(data.minDays) || 0,
           minLootPoints: Number(data.minLootPoints) || 0,
           minLevel: Number(data.minLevel) || 0,
@@ -3570,12 +3653,14 @@ const server = http.createServer(async (req, res) => {
     if (rankMatchPatch && req.method === 'PATCH') {
       try {
         const data = await readBody(req);
-        const allowed = ['name', 'minDays', 'minLootPoints', 'minLevel', 'order', 'notifyOnEligibility', 'isTemporary', 'specialRequirement'];
+        const allowed = ['name', 'discordRoleIds', 'minDays', 'minLootPoints', 'minLevel', 'order', 'notifyOnEligibility', 'isTemporary', 'specialRequirement'];
         const update = {};
         for (const k of allowed) {
           if (data[k] !== undefined) {
             update[k] = k === 'notifyOnEligibility' || k === 'isTemporary'
               ? (k === 'isTemporary' ? data[k] === true : data[k] !== false)
+              : k === 'discordRoleIds'
+                ? await validateRankDiscordRoleIds(data[k])
               : k === 'specialRequirement'
                 ? String(data[k] || '').trim()
                 : data[k];

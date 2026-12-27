@@ -8,7 +8,10 @@ const DEFAULT_RETRY_DELAY_MS = 60 * 1000;
 function buildChoices(members) {
   return [...members.values()]
     .filter(member => member.user && !member.user.bot)
-    .map(toDiscordMemberOption)
+    .map(member => ({
+      ...toDiscordMemberOption(member),
+      roleIds: member.roles?.cache ? member.roles.cache.map(role => role.id) : [],
+    }))
     .filter(member => member.id && member.username)
     .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }));
 }
@@ -76,6 +79,25 @@ function createDiscordMemberCache({
       const succeeded = await refresh(guild, entry);
       if (succeeded && entry.choices) return entry.choices;
       throw entry.lastError || new Error('Could not load Discord members.');
+    },
+    async refresh(guild) {
+      if (!guild?.id || !guild.members?.fetch) {
+        throw new Error('A Discord guild is required to load members.');
+      }
+      let entry = guildEntries.get(guild.id);
+      if (!entry) {
+        entry = {
+          choices: null,
+          fetchedAt: 0,
+          retryAfter: 0,
+          lastError: null,
+          inFlight: null,
+        };
+        guildEntries.set(guild.id, entry);
+      }
+      const succeeded = await refresh(guild, entry);
+      if (succeeded && entry.choices) return { members: entry.choices, fetchedAt: entry.fetchedAt };
+      throw entry.lastError || new Error('Could not refresh Discord members.');
     },
   };
 }

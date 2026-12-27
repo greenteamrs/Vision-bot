@@ -74,7 +74,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
       users: [
         { userId: '1', womRank: 'Veteran', droptrackerSetup: true },
         { userId: '2', droptrackerSetup: false },
-        { _id: 'unlinked:test player', rsName: 'Test Player', rsNames: ['Test Player'], womRank: 'Member', isUnlinkedRsn: true },
+        { _id: 'unlinked:test player', rsName: 'Test Player', rsNames: ['Test Player'], womRank: 'Member', isUnlinkedRsn: true, unlinkedSources: ['Wise Old Man', 'DropTracker'] },
       ], pages: 1,
     }) }; },
     updateSortArrows() {}, renderPagination() {},
@@ -92,6 +92,7 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
   assert.match(nodes['users-table-body'].innerHTML, /Missing RSN/);
   assert.match(nodes['users-table-body'].innerHTML, /Not linked/);
   assert.match(nodes['users-table-body'].innerHTML, /Test Player/);
+  assert.match(nodes['users-table-body'].innerHTML, /Wise Old Man · DropTracker/);
   assert.match(nodes['users-table-body'].innerHTML, /<td style="display:flex;gap:6px;">\s*<span style="color:#555;">—<\/span>/);
   assert.match(requests[0].url, /visionOnly=true/);
 });
@@ -107,6 +108,7 @@ test('unlinked RSN control opens the Discord member picker and submits the chose
   assert.match(html, /\/api\/users\/link-rsn/);
   assert.match(bot, /pathname === '\/api\/discord\/members'/);
   assert.match(bot, /pathname === '\/api\/users\/link-rsn'/);
+  assert.match(bot, /loadDroptrackerMembers\(true, settings\)/);
   assert.match(bot, /dashboardEditBlocked\(authUser, res, \[`user\.\$\{userId\}\.rsNames`\]\)/);
 });
 
@@ -117,6 +119,8 @@ test('Vision-only Users filter is wired through to the WOM-backed API', () => {
   assert.match(html, /visionOnly=\$\{visionOnlyUsers\}/);
   assert.match(bot, /url\.searchParams\.get\('visionOnly'\) === 'true'/);
   assert.match(bot, /filterUsersToWomGroup\(linkedUsers, womResult\.memberships\)/);
+  assert.match(bot, /loadDroptrackerMembers\(false, settings\)/);
+  assert.match(bot, /buildUnlinkedRsnUsers\(/);
 });
 
 test('clicking an unlinked RSN opens the modal and loads Discord choices', async () => {

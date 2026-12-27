@@ -13,6 +13,10 @@ function membershipRank(membership) {
     : String(raw?.name || raw?.title || '').trim();
 }
 
+function droptrackerRsn(member) {
+  return String(member?.player_name || member?.name || member?.username || '').trim();
+}
+
 function primaryRsn(user) {
   const names = Array.isArray(user?.rsNames) ? user.rsNames : [];
   return String(names.find(name => String(name || '').trim()) || user?.rsName || '').trim();
@@ -23,6 +27,10 @@ function isPrimaryRsn(user, rsName) {
 }
 
 function buildUnlinkedWomUsers(memberships, users) {
+  return buildUnlinkedRsnUsers(memberships, [], users);
+}
+
+function buildUnlinkedRsnUsers(womMemberships, droptrackerMembers, users) {
   const linkedNames = new Set();
   for (const user of users || []) {
     linkedNames.add(normalizeRsn(user.rsName));
@@ -31,23 +39,33 @@ function buildUnlinkedWomUsers(memberships, users) {
   linkedNames.delete('');
 
   const unlinked = new Map();
-  for (const membership of memberships || []) {
-    const rsName = membershipRsn(membership);
+  function addUnlinked(rsName, source, rank = '') {
     const normalized = normalizeRsn(rsName);
-    if (!normalized || linkedNames.has(normalized) || unlinked.has(normalized)) continue;
+    if (!normalized || linkedNames.has(normalized)) return;
+    const existing = unlinked.get(normalized);
+    if (existing) {
+      if (!existing.unlinkedSources.includes(source)) existing.unlinkedSources.push(source);
+      if (!existing.womRank && rank) existing.womRank = rank;
+      return;
+    }
     unlinked.set(normalized, {
       _id: `unlinked:${normalized}`,
       userId: '',
       username: '',
       rsName,
       rsNames: [rsName],
-      womRank: membershipRank(membership),
+      womRank: rank,
       isUnlinkedRsn: true,
+      unlinkedSources: [source],
       level: 0,
       xp: 0,
       lootPoints: 0,
     });
   }
+  for (const membership of womMemberships || []) {
+    addUnlinked(membershipRsn(membership), 'Wise Old Man', membershipRank(membership));
+  }
+  for (const member of droptrackerMembers || []) addUnlinked(droptrackerRsn(member), 'DropTracker');
   return [...unlinked.values()];
 }
 
@@ -108,6 +126,8 @@ async function fetchWomMemberships(groupId, fetchImpl = fetch) {
 
 module.exports = {
   buildUnlinkedWomUsers,
+  buildUnlinkedRsnUsers,
+  droptrackerRsn,
   filterUsersToWomGroup,
   fetchWomMemberships,
   isPrimaryRsn,

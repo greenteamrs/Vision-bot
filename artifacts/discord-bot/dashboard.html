@@ -1759,10 +1759,14 @@
 
     const tbody = document.getElementById('users-table-body');
     const listStatus = document.getElementById('user-list-status');
-    listStatus.textContent = data.womMembershipError
-      ? `Could not load unlinked Wise Old Man members: ${data.womMembershipError}`
+    const sourceErrors = [
+      data.womMembershipError ? `Wise Old Man: ${data.womMembershipError}` : '',
+      data.droptrackerMembershipError ? `DropTracker: ${data.droptrackerMembershipError}` : '',
+    ].filter(Boolean);
+    listStatus.textContent = sourceErrors.length
+      ? `Could not load some unlinked RSNs. ${sourceErrors.join(' · ')}`
       : '';
-    listStatus.style.display = data.womMembershipError ? 'block' : 'none';
+    listStatus.style.display = sourceErrors.length ? 'block' : 'none';
     if (!data.users || data.users.length === 0) {
       tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:20px;color:#888;">No users found.</td></tr>';
     } else {
@@ -1782,7 +1786,7 @@
             <button class="btn-edit" data-lock-action-key="user.${escAttr(u.userId)}.delete" style="color:#f87171;border-color:#7f1d1d;" onclick="deleteUser('${esc(u.userId)}', '${esc(u.username || u.userId)}')">Delete</button>`;
         return `<tr>
           <td>${usernameCell}</td>
-          <td style="color:#888">${esc(names.join(', ') || 'Missing RSN')}</td>
+          <td style="color:#888">${esc(names.join(', ') || 'Missing RSN')}${u.isUnlinkedRsn && u.unlinkedSources?.length ? `<br><small style="color:#7b8f86;">${esc(u.unlinkedSources.join(' · '))}</small>` : ''}</td>
           <td>${esc(u.womRank || 'Unknown')}${u.permanentRank && u.permanentRank !== u.womRank ? `<br><small style="color:#a78bfa;">Original: ${esc(u.permanentRank)}</small>` : ''}</td>
           <td><span style="color:${u.droptrackerSetup === true ? '#4ade80' : '#f87171'};font-weight:700;" aria-label="${u.droptrackerSetup === true ? 'DropTracker confirmed' : 'DropTracker not confirmed'}" title="${u.droptrackerSetup === true ? 'Confirmed in last successful DropTracker sync' : 'No confirmed DropTracker setup — sync members to refresh'}">${u.droptrackerSetup === true ? '✓' : '✕'}</span></td>
           ${['totalLevel','combatAchievementTier','combatAchievementPoints','collectionLogCount'].map(field => `<td>${esc(u[field] ?? 'Unknown')}${u.statsManual?.[field] ? '<br><small style="color:#a78bfa;">Manual</small>' : ''}</td>`).join('')}

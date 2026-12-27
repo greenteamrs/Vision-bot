@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   buildUnlinkedWomUsers,
+  buildUnlinkedRsnUsers,
   filterUsersToWomGroup,
   fetchWomMemberships,
   isPrimaryRsn,
@@ -36,10 +37,28 @@ test('unlinked WOM members appear once and linked alternate RSNs stay linked', (
     rsNames: ['Unlinked Player'],
     womRank: 'Veteran',
     isUnlinkedRsn: true,
+    unlinkedSources: ['Wise Old Man'],
     level: 0,
     xp: 0,
     lootPoints: 0,
   });
+});
+
+test('unlinked DropTracker RSNs are listed once and merge with WOM source labels', () => {
+  const users = [{ userId: 'linked', rsNames: ['Linked Player'] }];
+  const wom = [{ player: { username: 'Shared Player' }, role: 'Member' }];
+  const droptracker = [
+    { player_name: 'Shared Player' },
+    { name: 'Droptracker Only' },
+    { username: 'Linked Player' },
+  ];
+  const result = buildUnlinkedRsnUsers(wom, droptracker, users);
+
+  assert.equal(result.length, 2);
+  assert.deepEqual(result.map(row => [row.rsName, row.unlinkedSources, row.womRank]), [
+    ['Shared Player', ['Wise Old Man', 'DropTracker'], 'Member'],
+    ['Droptracker Only', ['DropTracker'], ''],
+  ]);
 });
 
 test('Vision filter keeps a linked Discord user when any saved RSN is a WOM member', () => {

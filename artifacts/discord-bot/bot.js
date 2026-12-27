@@ -56,8 +56,9 @@ const {
 const { hasVisionariesRole, createRankMemberScope } = require('./rank-members');
 const { womRankUpdates, resolvePermanentRank, unknownPermanentRanks } = require('./rank-history');
 const {
-  buildUnlinkedWomUsers,
+  buildUnlinkedRsnUsers,
   filterUsersToWomGroup,
+  droptrackerRsn,
   fetchWomMemberships,
   isPrimaryRsn,
   membershipRank,
@@ -772,6 +773,31 @@ async function dtFetch(path) {
   } catch (e) {
     return { error: `Network error: ${e.message}` };
   }
+}
+
+let droptrackerMembersCache = { groupId: '', expiresAt: 0, members: [] };
+const DROPTRACKER_MEMBERS_CACHE_MS = 2 * 60 * 1000;
+
+async function loadDroptrackerMembers(forceRefresh = false, suppliedSettings = null) {
+  const settings = suppliedSettings || await getSettings();
+  const groupId = String(settings.droptrackerGroupId || '').trim();
+  const now = Date.now();
+  if (!forceRefresh && droptrackerMembersCache.groupId === groupId &&
+      droptrackerMembersCache.expiresAt > now) {
+    return { members: droptrackerMembersCache.members, error: '' };
+  }
+  const result = await dtFetch('/export/members');
+  if (result.error) return { members: [], error: result.error };
+  const members = Array.isArray(result.data) ? result.data : result.data?.members;
+  if (!Array.isArray(members)) {
+    return { members: [], error: 'Could not read Droptracker members.' };
+  }
+  droptrackerMembersCache = {
+    groupId,
+    expiresAt: now + DROPTRACKER_MEMBERS_CACHE_MS,
+    members,
+  };
+  return { members, error: '' };
 }
 
 async function syncDroptrackerMembers() {
@@ -3097,19 +3123,27 @@ const server = http.createServer(async (req, res) => {
         }
 
         const settings = await getSettings();
-        const womResult = await getWomMemberships(String(settings.womGroupId || '').trim(), true);
-        if (womResult.error) {
-          sendJson(res, 503, { error: `Could not verify the RSN with Wise Old Man: ${womResult.error}` });
-          return;
-        }
-        const membership = womResult.memberships.find(item =>
+        const [womResult, droptrackerResult] = await Promise.all([
+          getWomMemberships(String(settings.womGroupId || '').trim(), true),
+          loadDroptrackerMembers(true, settings),
+        ]);
+        const womMembership = womResult.memberships.find(item =>
           normalizeRsn(membershipRsn(item)) === normalizeRsn(rsnInput),
         );
-        if (!membership) {
-          sendJson(res, 404, { error: 'That RSN is no longer in the configured Wise Old Man group.' });
+        const droptrackerMember = droptrackerResult.members.find(item =>
+          normalizeRsn(droptrackerRsn(item)) === normalizeRsn(rsnInput),
+        );
+        if (!womMembership && !droptrackerMember) {
+          if (womResult.error && droptrackerResult.error) {
+            sendJson(res, 503, {
+              error: `Could not verify the RSN. WOM: ${womResult.error} DropTracker: ${droptrackerResult.error}`,
+            });
+            return;
+          }
+          sendJson(res, 404, { error: 'That RSN is no longer in the configured WOM or DropTracker group.' });
           return;
         }
-        const rsn = membershipRsn(membership);
+        const rsn = womMembership ? membershipRsn(womMembership) : droptrackerRsn(droptrackerMember);
         const escapedRsn = escapeRegex(rsn);
         const alreadyLinked = await User.findOne({
           $or: [
@@ -3140,8 +3174,8 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 409, { error: 'That RSN is already linked to this Discord user.' });
           return;
         }
-        const rankUpdates = isPrimaryRsn({ ...existing?.toObject?.(), ...nextNames }, rsn)
-          ? womRankUpdates(existing || {}, membershipRank(membership), await Rank.find().lean())
+        const rankUpdates = womMembership && isPrimaryRsn({ ...existing?.toObject?.(), ...nextNames }, rsn)
+          ? womRankUpdates(existing || {}, membershipRank(womMembership), await Rank.find().lean())
           : {};
         const update = {
           username: member.user.username,
@@ -3149,7 +3183,7 @@ const server = http.createServer(async (req, res) => {
           rsNames: nextNames.rsNames,
           ...rankUpdates,
         };
-        if (membership.createdAt) update.joinedClanAt = new Date(membership.createdAt);
+        if (womMembership?.createdAt) update.joinedClanAt = new Date(womMembership.createdAt);
 
         let user;
         if (existing) {
@@ -3212,12 +3246,22 @@ const server = http.createServer(async (req, res) => {
       const sortDir = url.searchParams.get('dir') === 'asc' ? 1 : -1;
       const linkedUsers = await User.find(query).lean();
       const settings = await getSettings();
-      const womResult = await getWomMemberships(String(settings.womGroupId || '').trim());
-      const unlinkedUsers = womResult.error ? [] : buildUnlinkedWomUsers(womResult.memberships, linkedUsers);
+      const [womResult, droptrackerResult] = await Promise.all([
+        getWomMemberships(String(settings.womGroupId || '').trim()),
+        loadDroptrackerMembers(false, settings),
+      ]);
+      const unlinkedUsers = buildUnlinkedRsnUsers(
+        womResult.error ? [] : womResult.memberships,
+        droptrackerResult.error ? [] : droptrackerResult.members,
+        linkedUsers,
+      );
       const matchedUsers = visionOnly
         ? (womResult.error ? [] : filterUsersToWomGroup(linkedUsers, womResult.memberships))
         : linkedUsers;
-      const allUsers = [...matchedUsers, ...unlinkedUsers];
+      const visibleUnlinkedUsers = visionOnly
+        ? unlinkedUsers.filter(user => user.unlinkedSources.includes('Wise Old Man'))
+        : unlinkedUsers;
+      const allUsers = [...matchedUsers, ...visibleUnlinkedUsers];
       const fallbackSearch = search.trim().toLowerCase();
       const filteredUsers = fallbackSearch
         ? allUsers.filter(user => [
@@ -3254,6 +3298,7 @@ const server = http.createServer(async (req, res) => {
         page,
         pages: Math.ceil(total / limit),
         womMembershipError: womResult.error || '',
+        droptrackerMembershipError: droptrackerResult.error || '',
         visionOnly,
       });
       return;

@@ -92,3 +92,15 @@ test('Users table displays WOM rank, confirmation icons and missing-RSN text', a
   assert.match(nodes['users-table-body'].innerHTML, /Test Player/);
   assert.match(nodes['users-table-body'].innerHTML, /<td style="display:flex;gap:6px;">\s*<span style="color:#555;">—<\/span>/);
 });
+
+test('unlinked RSN control opens the Discord member picker and submits the chosen user', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+  const bot = fs.readFileSync(path.join(__dirname, 'bot.js'), 'utf8');
+  assert.match(html, /onclick="openRsnLinkModal\(/);
+  assert.match(html, /Search Discord members/);
+  assert.match(html, /\/api\/discord\/members/);
+  assert.match(html, /\/api\/users\/link-rsn/);
+  assert.match(bot, /pathname === '\/api\/discord\/members'/);
+  assert.match(bot, /pathname === '\/api\/users\/link-rsn'/);
+  assert.match(bot, /dashboardEditBlocked\(authUser, res, \[`user\.\$\{userId\}\.rsNames`\]\)/);
+});

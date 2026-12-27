@@ -1125,6 +1125,24 @@
   </div>
 </div>
 
+<!-- LINK WISE OLD MAN RSN MODAL -->
+<div class="modal-overlay" id="rsn-link-modal">
+  <div class="modal">
+    <h3>Link RSN — <span id="rsn-link-name"></span></h3>
+    <p style="color:#aaa;font-size:0.85rem;margin:0 0 14px;">Choose the Discord member who owns this RSN. Their existing linked names will stay in place, and this RSN will be added after them.</p>
+    <div class="field">
+      <label for="discord-member-search">Search Discord members</label>
+      <input id="discord-member-search" type="text" placeholder="Username or server nickname" oninput="renderDiscordMemberChoices()" autocomplete="off" />
+    </div>
+    <div id="discord-member-options" style="max-height:320px;overflow-y:auto;border:1px solid #333;border-radius:8px;padding:6px;">
+      <div style="padding:12px;color:#888;">Loading Discord members…</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeRsnLinkModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- RANK MODAL -->
 <div class="modal-overlay" id="rank-modal">
   <div class="modal">
@@ -1744,7 +1762,7 @@
           ? `<span style="color:#c4b5fd;font-weight:600">${days}</span><span style="color:#555;font-size:0.78rem"> d</span>`
           : `<span style="color:#444">—</span>`;
         const usernameCell = u.isUnlinkedRsn
-          ? `<span style="color:#f87171;font-weight:800;" title="This Wise Old Man RSN is not linked to a Discord user" aria-label="Not linked to Discord">✕</span> <span style="color:#fca5a5;">Not linked</span>`
+          ? `<button class="btn-edit" type="button" style="color:#f87171;border-color:#7f1d1d;" title="Link this RSN to a Discord member" aria-label="Link ${escAttr(u.rsName)} to a Discord member" onclick="openRsnLinkModal(${escAttr(JSON.stringify(String(u.rsName || '')))})">✕ Not linked</button>`
           : esc(u.username || u.userId);
         const actionCell = u.isUnlinkedRsn ? '<span style="color:#555;">—</span>' : `
             <button class="btn-edit" onclick="openEditModal(${JSON.stringify(u).replace(/"/g, '&quot;')})">Edit</button>
@@ -1780,6 +1798,76 @@
     }
     if (current < pages) html += `<button onclick="loadUsers(${current + 1})">Next →</button>`;
     el.innerHTML = html;
+  }
+
+  let discordMemberChoices = [];
+  let rsnBeingLinked = '';
+  let rsnLinkSaving = false;
+
+  async function openRsnLinkModal(rsn) {
+    rsnBeingLinked = String(rsn || '').trim();
+    discordMemberChoices = [];
+    document.getElementById('rsn-link-name').textContent = rsnBeingLinked;
+    document.getElementById('discord-member-search').value = '';
+    document.getElementById('discord-member-options').innerHTML = '<div style="padding:12px;color:#888;">Loading Discord members…</div>';
+    document.getElementById('rsn-link-modal').classList.add('active');
+    try {
+      const res = await api('GET', '/api/discord/members');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load Discord members.');
+      discordMemberChoices = Array.isArray(data.members) ? data.members : [];
+      renderDiscordMemberChoices();
+    } catch (error) {
+      document.getElementById('discord-member-options').innerHTML = `<div style="padding:12px;color:#fca5a5;">${esc(error.message)}</div>`;
+    }
+  }
+
+  function renderDiscordMemberChoices() {
+    const list = document.getElementById('discord-member-options');
+    if (!list) return;
+    const query = String(document.getElementById('discord-member-search')?.value || '').trim().toLowerCase();
+    const matches = discordMemberChoices.filter(member =>
+      `${member.username} ${member.displayName}`.toLowerCase().includes(query),
+    );
+    if (!matches.length) {
+      list.innerHTML = '<div style="padding:12px;color:#888;">No Discord members match that search.</div>';
+      return;
+    }
+    list.innerHTML = matches.slice(0, 100).map(member => `
+      <button type="button" class="btn-edit" style="display:flex;width:100%;justify-content:space-between;text-align:left;margin:3px 0;padding:9px 10px;" onclick="linkRsnToDiscordUser('${escAttr(member.id)}')">
+        <strong>${esc(member.username)}</strong>
+        <span style="color:#888;">${esc(member.displayName && member.displayName !== member.username ? member.displayName : '')}</span>
+      </button>`).join('');
+    if (matches.length > 100) {
+      list.innerHTML += '<div style="padding:8px;color:#888;">Showing the first 100 matches. Refine your search.</div>';
+    }
+  }
+
+  function closeRsnLinkModal() {
+    document.getElementById('rsn-link-modal').classList.remove('active');
+    rsnBeingLinked = '';
+  }
+
+  async function linkRsnToDiscordUser(userId) {
+    if (!rsnBeingLinked || rsnLinkSaving) return;
+    rsnLinkSaving = true;
+    try {
+      const res = await api('POST', '/api/users/link-rsn', { rsn: rsnBeingLinked, userId });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not link the RSN.');
+      const rsn = rsnBeingLinked;
+      closeRsnLinkModal();
+      showToast(`Linked ${rsn} to ${data.discordUsername}.`);
+      try {
+        await loadUsers(currentPage);
+      } catch (error) {
+        showToast(`RSN linked, but the Users list could not refresh: ${error.message}`, true);
+      }
+    } catch (error) {
+      showToast(error.message || 'Could not link the RSN.', true);
+    } finally {
+      rsnLinkSaving = false;
+    }
   }
 
   // ---- EDIT MODAL ----

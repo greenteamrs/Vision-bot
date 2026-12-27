@@ -48,6 +48,7 @@ const {
   isDashboardLockEnforced,
   valuesDiffer,
 } = require('./dashboard-locks');
+const { appendRsnToUser, normalizeRsn, toDiscordMemberOption } = require('./rsn-linking');
 const {
   findPendingRankUps: computePendingRankUps,
   formatPendingRankUps,
@@ -3060,6 +3061,121 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/user-stats/sync' && req.method === 'GET') {
       sendJson(res, 200, userStatsService.status());
+      return;
+    }
+
+    if (pathname === '/api/discord/members' && req.method === 'GET') {
+      try {
+        const guild = client.guilds.cache.first();
+        if (!guild) {
+          sendJson(res, 503, { error: 'The bot is not connected to the Discord server.' });
+          return;
+        }
+        const members = await guild.members.fetch();
+        const choices = [...members.values()]
+          .filter(member => member.user && !member.user.bot)
+          .map(toDiscordMemberOption)
+          .filter(member => member.id && member.username)
+          .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }));
+        sendJson(res, 200, { members: choices });
+      } catch (error) {
+        console.error('[RSN linking] Could not load Discord members:', error.message);
+        sendJson(res, 503, { error: 'Could not load members from the Discord server.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/users/link-rsn' && req.method === 'POST') {
+      try {
+        const data = await readBody(req);
+        const rsnInput = typeof data?.rsn === 'string' ? data.rsn.trim() : '';
+        const userId = typeof data?.userId === 'string' ? data.userId.trim() : '';
+        if (!rsnInput || rsnInput.length > 40 || !/^\d{17,20}$/.test(userId)) {
+          sendJson(res, 400, { error: 'Choose a valid RSN and Discord member.' });
+          return;
+        }
+
+        const settings = await getSettings();
+        const womResult = await getWomMemberships(String(settings.womGroupId || '').trim(), true);
+        if (womResult.error) {
+          sendJson(res, 503, { error: `Could not verify the RSN with Wise Old Man: ${womResult.error}` });
+          return;
+        }
+        const membership = womResult.memberships.find(item =>
+          normalizeRsn(membershipRsn(item)) === normalizeRsn(rsnInput),
+        );
+        if (!membership) {
+          sendJson(res, 404, { error: 'That RSN is no longer in the configured Wise Old Man group.' });
+          return;
+        }
+        const rsn = membershipRsn(membership);
+        const escapedRsn = escapeRegex(rsn);
+        const alreadyLinked = await User.findOne({
+          $or: [
+            { rsName: { $regex: new RegExp(`^${escapedRsn}$`, 'i') } },
+            { rsNames: new RegExp(`^${escapedRsn}$`, 'i') },
+          ],
+        }).select('userId').lean();
+        if (alreadyLinked) {
+          sendJson(res, 409, { error: 'That RSN is already linked to a Discord user. Refresh the Users list.' });
+          return;
+        }
+
+        const guild = client.guilds.cache.first();
+        if (!guild) {
+          sendJson(res, 503, { error: 'The bot is not connected to the Discord server.' });
+          return;
+        }
+        const member = await guild.members.fetch(userId).catch(() => null);
+        if (!member || member.user.bot) {
+          sendJson(res, 404, { error: 'That Discord member is no longer in the server.' });
+          return;
+        }
+        if (await dashboardEditBlocked(authUser, res, [`user.${userId}.rsNames`])) return;
+
+        const existing = await User.findOne({ userId });
+        const nextNames = appendRsnToUser(existing, rsn);
+        if (!nextNames.changed) {
+          sendJson(res, 409, { error: 'That RSN is already linked to this Discord user.' });
+          return;
+        }
+        const rankUpdates = isPrimaryRsn({ ...existing?.toObject?.(), ...nextNames }, rsn)
+          ? womRankUpdates(existing || {}, membershipRank(membership), await Rank.find().lean())
+          : {};
+        const update = {
+          username: member.user.username,
+          rsName: nextNames.rsName,
+          rsNames: nextNames.rsNames,
+          ...rankUpdates,
+        };
+        if (membership.createdAt) update.joinedClanAt = new Date(membership.createdAt);
+
+        let user;
+        if (existing) {
+          user = await User.findOneAndUpdate(
+            { userId },
+            { $set: update },
+            { new: true },
+          );
+        } else {
+          user = new User({
+            userId,
+            ...update,
+            joinedServerAt: member.joinedAt || null,
+          });
+          await user.save();
+        }
+        sendJson(res, 200, {
+          success: true,
+          userId,
+          username: user.username,
+          rsName: rsn,
+          discordUsername: member.user.username,
+        });
+      } catch (error) {
+        console.error('[RSN linking] Could not link RSN:', error.message);
+        sendJson(res, 500, { error: 'Could not link this RSN to the selected Discord member.' });
+      }
       return;
     }
 

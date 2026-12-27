@@ -35,11 +35,11 @@ The bot’s daily status message should distinguish a normal successful daily ch
 
 **How to apply:** Notify only when the highest eligible configured rank is above the matching WOM rank. If names do not yet match, retain the existing notification-history fallback until the dashboard names are aligned.
 
-For users with multiple linked RSNs, the first saved RSN is the authoritative WOM identity for the rank stored on their Discord user record. Alternate-account memberships must not overwrite it.
+For users with multiple linked RSNs, the first saved RSN is the authoritative WOM identity for the rank stored on their Discord user record. Alternate-account memberships must not overwrite it. When staff link an unlinked WOM account, append it after the user's current RSNs; if the user has no saved RSN, the selected one becomes first.
 
 **Why:** The user explicitly wants the first linked RSN to determine the database rank when one Discord user has several RSNs.
 
-**How to apply:** Continue updating clan join-date data from WOM memberships, but only apply WOM rank-history updates when the membership RSN matches the first saved RSN.
+**How to apply:** Continue updating clan join-date data from WOM memberships, but only apply WOM rank-history updates when the membership RSN matches the first saved RSN. Preserve this order during dashboard linking.
 
 Manual `/checkranks` and dashboard checks are audits, not notification jobs. They should report every user whose configured numeric thresholds qualify them for a notification-enabled rank above their recorded WOM rank, regardless of notification history.
 

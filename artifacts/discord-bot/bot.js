@@ -48,7 +48,8 @@ const {
   isDashboardLockEnforced,
   valuesDiffer,
 } = require('./dashboard-locks');
-const { appendRsnToUser, normalizeRsn, toDiscordMemberOption } = require('./rsn-linking');
+const { appendRsnToUser, normalizeRsn } = require('./rsn-linking');
+const { createDiscordMemberCache } = require('./discord-member-cache');
 const {
   findPendingRankUps: computePendingRankUps,
   formatPendingRankUps,
@@ -67,6 +68,9 @@ const {
 const { buildPriorityUpdates, withPriorityLevels } = require('./rank-priority');
 const { STAT_FIELDS, manualStatUpdates, createUserStatsService } = require('./user-stats');
 const { hasFixedImpRank, meetsRankRequirements, automaticRequirements } = require('./rank-requirements');
+const discordMemberCache = createDiscordMemberCache({
+  onRefreshError: error => console.warn('[RSN linking] Discord member list refresh failed:', error.message),
+});
 
 
 // --- MongoDB: User Schema ---
@@ -3098,12 +3102,7 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 503, { error: 'The bot is not connected to the Discord server.' });
           return;
         }
-        const members = await guild.members.fetch();
-        const choices = [...members.values()]
-          .filter(member => member.user && !member.user.bot)
-          .map(toDiscordMemberOption)
-          .filter(member => member.id && member.username)
-          .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }));
+        const choices = await discordMemberCache.get(guild);
         sendJson(res, 200, { members: choices });
       } catch (error) {
         console.error('[RSN linking] Could not load Discord members:', error.message);

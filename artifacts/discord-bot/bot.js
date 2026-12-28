@@ -818,11 +818,68 @@ async function loadDroptrackerMembers(forceRefresh = false, suppliedSettings = n
   return { members, error: '' };
 }
 
+async function fetchDroptrackerGroupPlayers(groupId, apiKey, fetchImpl = fetch) {
+  const id = String(groupId || '').trim();
+  if (!id) return { players: [], error: 'No Droptracker Group ID set. Add it in XP Settings.' };
+  if (!apiKey) return { players: [], error: 'DROPTRACKER_API_KEY not set.' };
+
+  const players = [];
+  const seenCursors = new Set();
+  let cursor = null;
+  try {
+    for (let page = 0; page < 1000; page++) {
+      const params = new URLSearchParams({ include: 'identity,discord', limit: '100' });
+      if (cursor !== null) params.set('cursor', String(cursor));
+      const response = await fetchImpl(
+        `https://api.droptracker.io/v2/groups/${encodeURIComponent(id)}/players?${params}`,
+        {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'User-Agent': 'VisionaryBot/1.0',
+          },
+        },
+      );
+      if (!response.ok) return { players: [], error: `Droptracker API error ${response.status}` };
+      const data = await response.json();
+      if (!Array.isArray(data?.players)) {
+        return { players: [], error: 'Could not read Droptracker player activity.' };
+      }
+      players.push(...data.players);
+
+      const nextCursor = data.next_cursor;
+      if (nextCursor === undefined || nextCursor === null || nextCursor === '') {
+        return { players, error: '' };
+      }
+      const cursorKey = String(nextCursor);
+      if (seenCursors.has(cursorKey)) {
+        return { players: [], error: 'Droptracker player pagination returned a repeated cursor.' };
+      }
+      seenCursors.add(cursorKey);
+      cursor = nextCursor;
+    }
+    return { players: [], error: 'Droptracker player list exceeded the pagination limit.' };
+  } catch (error) {
+    return { players: [], error: `Could not read Droptracker player activity: ${error.message}` };
+  }
+}
+
+async function loadDroptrackerPlayersWithActivity() {
+  const settings = await getSettings();
+  return fetchDroptrackerGroupPlayers(
+    settings.droptrackerGroupId,
+    process.env.DROPTRACKER_API_KEY,
+  );
+}
+
 async function syncDroptrackerMembers() {
-  const result = await dtFetch('/export/members');
+  const [result, playerResult] = await Promise.all([
+    dtFetch('/export/members'),
+    loadDroptrackerPlayersWithActivity(),
+  ]);
   if (result.error) return { updated: 0, total: 0, error: result.error };
+  if (playerResult.error) return { updated: 0, total: 0, error: playerResult.error };
   const members = Array.isArray(result.data) ? result.data : result.data?.members;
-  if (!Array.isArray(members)) {
+  if (!Array.isArray(members) || !Array.isArray(playerResult.players)) {
     return { updated: 0, total: 0, error: 'Could not read Droptracker members. Setup status was not changed.' };
   }
   const confirmedUserIds = new Set();
@@ -865,7 +922,6 @@ async function syncDroptrackerMembers() {
 
     if (!user) continue;
 
-    confirmedUserIds.add(user.userId);
     // Store WOM ID if provided
     const changes = {};
     if (womId && !user.womPlayerId) changes.womPlayerId = womId;
@@ -875,7 +931,28 @@ async function syncDroptrackerMembers() {
       updated++;
     }
   }
-  // Only a successful full member export may replace confirmation status.
+
+  // A roster entry alone does not prove the player has ever connected the plugin.
+  // Droptracker's last_seen is the evidence that the plugin has been observed.
+  for (const player of playerResult.players) {
+    const lastSeen = player.last_seen ?? player.identity?.last_seen;
+    if (!lastSeen || !Number.isFinite(Date.parse(lastSeen))) continue;
+    const rsName = player.name || player.player_name || player.username;
+    const discordId = player.discord?.discord_id || player.discord_id ||
+      player.discordId || player.discord_user_id;
+    let user = null;
+    if (discordId) {
+      user = await User.findOne({ userId: String(discordId) });
+    } else if (rsName) {
+      user = await User.findOne({ $or: [
+        { rsName: { $regex: new RegExp(`^${escapeRegex(rsName)}$`, 'i') } },
+        { rsNames: new RegExp(`^${escapeRegex(rsName)}$`, 'i') },
+      ]});
+    }
+    if (user) confirmedUserIds.add(user.userId);
+  }
+
+  // Only a successful full roster and activity sync may replace confirmation status.
   await User.updateMany(
     { userId: { $in: [...confirmedUserIds] } }, { $set: { droptrackerSetup: true } },
   );

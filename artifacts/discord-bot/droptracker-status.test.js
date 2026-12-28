@@ -9,17 +9,20 @@ const syncCode = source.slice(
   source.indexOf('async function getDroptrackerTopPlayers('),
 );
 
-function fixture(result) {
+function fixture(result, playerResult = { players: [] }) {
   const writes = [];
   const lookups = [];
   const context = vm.createContext({
     dtFetch: async () => result,
+    loadDroptrackerPlayersWithActivity: async () => playerResult,
     escapeRegex: value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
     User: {
       findOne: async query => {
         lookups.push(query);
         if (query.userId === '123') return { _id: 'db1', userId: '123', rsName: 'Known' };
+        if (query.userId === '789') return { _id: 'db3', userId: '789', rsName: 'Roster Only' };
         if (query.$or?.[0].rsName.$regex.test('By Name')) return { _id: 'db2', userId: '456' };
+        if (query.$or?.[0].rsName.$regex.test('Roster Only')) return { _id: 'db3', userId: '789' };
         return null;
       },
       updateOne: async () => {},
@@ -30,10 +33,15 @@ function fixture(result) {
   return { run: () => vm.runInContext('syncDroptrackerMembers()', context), writes, lookups };
 }
 
-test('DropTracker confirms members matched by Discord user ID or stored RSN', async () => {
+test('DropTracker confirms only roster members whose plugin has ever been seen', async () => {
   const { run, writes, lookups } = fixture({ data: [
     { player_name: 'Known', discord_id: '123' },
     { player_name: 'By Name' },
+    { player_name: 'Roster Only', discord_id: '789' },
+  ] }, { players: [
+    { name: 'Known', last_seen: '2018-04-01T12:00:00Z', discord: { discord_id: '123' } },
+    { name: 'By Name', last_seen: '2026-12-01T12:00:00Z' },
+    { name: 'Roster Only', last_seen: null, discord: { discord_id: '789' } },
   ] });
   await run();
   assert.equal(lookups[0].userId, '123');
@@ -51,13 +59,46 @@ test('failed or malformed DropTracker sync preserves existing confirmation statu
     assert.ok((await run()).error);
     assert.equal(writes.length, 0);
   }
+  const { run, writes } = fixture({ data: { members: [{ player_name: 'Known' }] } }, { error: 'Activity unavailable' });
+  assert.ok((await run()).error);
+  assert.equal(writes.length, 0);
 });
 
 test('successful empty export clears outdated confirmations', async () => {
-  const { run, writes } = fixture({ data: { members: [] } });
+  const { run, writes } = fixture({ data: { members: [] } }, { players: [] });
   await run();
   assert.deepEqual(writes[1].query, { userId: { $nin: [] } });
   assert.equal(writes[1].update.$set.droptrackerSetup, false);
+});
+
+test('DropTracker v2 player loader reads every cursor page with identity data', async () => {
+  const helperCode = source.slice(
+    source.indexOf('async function fetchDroptrackerGroupPlayers('),
+    source.indexOf('async function loadDroptrackerPlayersWithActivity('),
+  );
+  const calls = [];
+  const context = vm.createContext({ URLSearchParams });
+  vm.runInContext(helperCode, context);
+  context.fetchStub = async (url, options) => {
+    calls.push({ url, options });
+    return {
+      ok: true,
+      json: async () => calls.length === 1
+        ? { players: [{ name: 'First', last_seen: null }], next_cursor: 77 }
+        : { players: [{ name: 'Second', last_seen: '2026-12-01T00:00:00Z' }] },
+    };
+  };
+  const result = await vm.runInContext(
+    "fetchDroptrackerGroupPlayers('42', 'test-key', fetchStub)",
+    context,
+  );
+  assert.equal(result.error, '');
+  assert.equal(result.players.length, 2);
+  assert.match(calls[0].url, /\/v2\/groups\/42\/players\?/);
+  assert.match(calls[0].url, /include=identity%2Cdiscord/);
+  assert.match(calls[0].url, /limit=100/);
+  assert.match(calls[1].url, /cursor=77/);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer test-key');
 });
 
 test('Users table displays WOM rank, confirmation icons and missing-RSN text', async () => {

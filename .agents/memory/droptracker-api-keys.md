@@ -11,4 +11,4 @@ As of 2026-12-28, the DropTracker key configured for the bot works on the group 
 
 The user approved: confirm by roster membership unless a separate v2 key (`DROPTRACKER_V2_API_KEY`) is configured.
 
-The site's inactive members show "no settings reported yet" (reported by the user, 2026-12-28). The v2 `plugin_config` section is documented as null until the plugin (6.0.16+) has sent settings, so it likely drives that badge. Not verified with a real v2 key.
+The site's inactive members show "no settings reported yet" (reported by the user, 2026-12-28). The v2 `plugin_config` section is documented as null until the plugin (6.0.16+) has sent settings, so it likely drives that badge. Checked 2026-12-28 with a real v2 key: the field returns data for some members and null for others. Match with the site badges not yet confirmed by the user.

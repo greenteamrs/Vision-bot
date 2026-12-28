@@ -52,12 +52,17 @@ function fixture() {
       Object.assign(records.get(key), update.$set);
     },
   };
+  const memberCache = new Map(mods.map(m => [m.id, m]));
+  let memberFetchCount = 0;
   const dependencies = {
     CalendarEvent: model(calendar, ['start', 'end']), OsrsEvent: model(managed, ['startsAt', 'endsAt']),
     Delivery, now: () => clock, isMod: m => m.mod, isAdmin: m => m.admin,
     client: { isReady: () => true, guilds: { cache: new Map([['guild', {
       roles: { fetch: async () => {} },
-      members: { fetch: async () => new Map(mods.map(m => [m.id, m])) },
+      members: {
+        cache: memberCache,
+        fetch: async () => { memberFetchCount++; return memberCache; },
+      },
     }]]) } },
     logger: { warn: message => errors.push(message), error: (...message) => errors.push(message.join(' ')) },
   };
@@ -67,6 +72,7 @@ function fixture() {
   };
   calendar.push(event);
   return { ...dependencies, calendar, managed, mods, records, sent, errors, event,
+    memberCache, get memberFetchCount() { return memberFetchCount; },
     service: () => createEventReminderService(dependencies),
     advance: ms => { clock = new Date(clock.getTime() + ms); },
   };
@@ -84,15 +90,29 @@ test('event links allow http(s), clear correctly, reject unsafe URLs and survive
 
 test('at two days DMs all mods/admins once, excludes other members/bots, survives restart', async () => {
   const f = fixture();
-  await f.service().run();
+  const service = f.service();
+  await service.run();
   assert.deepEqual(f.sent.map(s => s.userId), ['mod', 'admin']);
   assert.match(f.sent[0].content, /Boss weekend/);
   assert.match(f.sent[0].content, /make a post in the event channel/);
   assert.match(f.sent[0].content, /https:\/\/example.com\/tracker/);
   assert.deepEqual(f.sent[0].allowedMentions, { parse: [] });
-  await f.service().run();
+  await service.run();
   assert.equal(f.sent.length, 2);
+  assert.equal(f.memberFetchCount, 1, 'the full guild member list is loaded once');
   assert.ok([...f.records.values()].every(r => r.status === 'sent'));
+
+  const restartedService = f.service();
+  await restartedService.run();
+  assert.equal(f.sent.length, 2, 'persistent delivery records still prevent duplicate reminders after restart');
+  assert.equal(f.memberFetchCount, 2, 'a restarted bot loads the full guild member list once');
+
+  f.memberCache.get('mod').mod = false;
+  f.memberCache.get('member').mod = true;
+  f.calendar.push({ ...f.event, _id: 'c2', title: 'Second event' });
+  await restartedService.run();
+  assert.deepEqual(f.sent.slice(2).map(s => s.userId), ['member', 'admin', 'member']);
+  assert.equal(f.memberFetchCount, 2, 'role changes use the live Discord member cache');
 });
 
 test('start reminders do not send more than two days before an event', async () => {

@@ -188,13 +188,13 @@ function createApprovalCommand({
     let complete = !steps.length;
     if (steps.length) {
       const progress = await BingoProgress.findOneAndUpdate({ tileId: tile.id, teamId: team._id },
-        { $addToSet: { completedSteps: { $each: session.steps.map(index => steps[index]) } } }, { upsert: true, new: true }).lean();
+        { $addToSet: { completedSteps: { $each: session.steps.map(index => steps[index]) } } }, { upsert: true, returnDocument: 'after' }).lean();
       complete = steps.every(step => progress.completedSteps.includes(step));
     }
     if (complete) await BingoCompletion.findOneAndUpdate({ tileId: tile.id, teamId: team._id },
-      { $setOnInsert: { completedBy: picture.submission.submittedBy } }, { upsert: true, new: true });
+      { $setOnInsert: { completedBy: picture.submission.submittedBy } }, { upsert: true, returnDocument: 'after' });
     const saved = await BingoSubmission.findOneAndUpdate({ _id: session.id, status: 'pending' },
-      { $set: { status: 'approved', tileId: tile.id, teamId: team._id, reviewedBy: reviewer } }, { new: true });
+      { $set: { status: 'approved', tileId: tile.id, teamId: team._id, reviewedBy: reviewer } }, { returnDocument: 'after' });
     if (!saved) throw new Error('This picture has already been reviewed.');
     await notify(picture.userId, `Your bingo picture was approved! ${complete ? 'Tile completed' : 'Selected steps recorded'}: **${tile.name}** for **${team.name}**.`);
   }

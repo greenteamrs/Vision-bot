@@ -26,12 +26,23 @@ function endingReminderMessage(event) {
 
 function createEventReminderService({ CalendarEvent, OsrsEvent, Delivery, client, isMod, isAdmin, now = () => new Date(), logger = console }) {
   let running = false;
+  const memberCacheLoadedGuilds = new Set();
+  const memberCacheLoads = new Map();
   async function getRecipients() {
     const recipients = new Map();
     for (const guild of client.guilds.cache.values()) {
       await guild.roles.fetch();
-      const members = await guild.members.fetch();
-      for (const member of members.values()) {
+      if (!memberCacheLoadedGuilds.has(guild.id)) {
+        let loading = memberCacheLoads.get(guild.id);
+        if (!loading) {
+          loading = guild.members.fetch()
+            .then(() => memberCacheLoadedGuilds.add(guild.id))
+            .finally(() => memberCacheLoads.delete(guild.id));
+          memberCacheLoads.set(guild.id, loading);
+        }
+        await loading;
+      }
+      for (const member of guild.members.cache.values()) {
         if (!member.user.bot && (isMod(member) || isAdmin(member))) recipients.set(member.id, member);
       }
     }
@@ -61,7 +72,7 @@ function createEventReminderService({ CalendarEvent, OsrsEvent, Delivery, client
         $set: { nextAttemptAt: new Date(now().getTime() + 60 * 1000), status: 'manual' },
         $setOnInsert: { key },
         $inc: { attempts: 1 },
-      }, { upsert: true, new: true });
+      }, { upsert: true, returnDocument: 'after' });
     } catch (error) {
       if (error.code === 11000) fail(429, 'A notification was just requested. Please wait one minute before resending.');
       throw error;
@@ -123,7 +134,7 @@ function createEventReminderService({ CalendarEvent, OsrsEvent, Delivery, client
               $set: { nextAttemptAt: new Date(time.getTime() + 15 * 60 * 1000) },
               $setOnInsert: { key, status: 'pending' },
               $inc: { attempts: 1 },
-            }, { upsert: true, new: true });
+            }, { upsert: true, returnDocument: 'after' });
           } catch (error) {
             if (error.code === 11000) continue; // Already sent or leased.
             throw error;

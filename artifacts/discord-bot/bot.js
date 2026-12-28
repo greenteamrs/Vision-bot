@@ -485,7 +485,7 @@ async function saveSettings(data) {
   for (const k of allowed) {
     if (data[k] !== undefined) update[k] = data[k];
   }
-  await Settings.findOneAndUpdate({ key: 'main' }, { $set: update }, { upsert: true, new: true });
+  await Settings.findOneAndUpdate({ key: 'main' }, { $set: update }, { upsert: true, returnDocument: 'after' });
   cachedSettings = null;
 }
 
@@ -1552,7 +1552,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
     const update = { $set: setFields };
     if (!alreadyHas) update.$push = { rsNames: rsName }; // always appends to back
-    await User.findOneAndUpdate({ userId: message.author.id }, update, { upsert: true, new: true });
+    await User.findOneAndUpdate({ userId: message.author.id }, update, { upsert: true, returnDocument: 'after' });
     message.reply(`✅ RS name **${rsName}** linked! Use \`!myrs\` to see all your linked names.`);
   }
 
@@ -1604,7 +1604,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
     const update2 = { $set: setFields2 };
     if (!targetAlreadyHas) update2.$push = { rsNames: rsName };
-    await User.findOneAndUpdate({ userId: target.id }, update2, { upsert: true, new: true });
+    await User.findOneAndUpdate({ userId: target.id }, update2, { upsert: true, returnDocument: 'after' });
     message.channel.send(`✅ Linked **${rsName}** to ${target.username}`);
   }
 
@@ -1781,7 +1781,7 @@ client.on(Events.MessageCreate, async (message) => {
       await BingoProgress.findOneAndUpdate(
         { tileId: tile.id, teamId: team._id },
         { $set: { completedSteps: tileConfig.steps } },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
     }
 
@@ -1968,7 +1968,7 @@ client.on(Events.MessageCreate, async (message) => {
       const result = await User.findOneAndUpdate(
         { username: entry.username },
         { $set: { lootPoints: entry.lootPoints } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       lines.push(result ? `✅ ${entry.username} → ${entry.lootPoints} LP` : `⚠️ ${entry.username} not found`);
     }
@@ -2002,7 +2002,7 @@ client.on(Events.MessageCreate, async (message) => {
         await User.findOneAndUpdate(
           { userId: player.id },
           { $set: { userId: player.id, username: player.username, level: player.level || 0, xp: mee6Xp } },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
       }
       message.channel.send(`✅ Imported **${allPlayers.length} users** from MEE6!`);
@@ -2168,7 +2168,7 @@ async function handleConvertedSlashCommand(interaction) {
       }
       const update = { $set: setFields };
       if (!alreadyHas) update.$push = { rsNames: rsName };
-      await User.findOneAndUpdate({ userId: user.id }, update, { upsert: true, new: true });
+      await User.findOneAndUpdate({ userId: user.id }, update, { upsert: true, returnDocument: 'after' });
       return interaction.editReply(`✅ RS name **${rsName}** linked! Use \`/myrs\` to see your linked names.`);
     }
 
@@ -2219,7 +2219,7 @@ async function handleConvertedSlashCommand(interaction) {
       }
       const update = { $set: fields };
       if (!alreadyHas) update.$push = { rsNames: rsName };
-      await User.findOneAndUpdate({ userId: target.id }, update, { upsert: true, new: true });
+      await User.findOneAndUpdate({ userId: target.id }, update, { upsert: true, returnDocument: 'after' });
       return interaction.editReply(`✅ Linked **${rsName}** to ${target.username}.`);
     }
 
@@ -2426,7 +2426,7 @@ client.on(Events.InteractionCreate, async interaction => {
     await BingoProgress.findOneAndUpdate(
       { tileId, teamId },
       { $set: { completedSteps: merged } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     // Auto-complete tile if all steps done
@@ -3026,7 +3026,7 @@ const server = http.createServer(async (req, res) => {
         await DashboardLock.findOneAndUpdate(
           { key: body.key },
           { $set: { locked: body.locked, updatedBy: authUser.sub } },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         );
         sendJson(res, 200, { key: body.key, locked: body.locked });
       } catch (error) {
@@ -3320,7 +3320,7 @@ const server = http.createServer(async (req, res) => {
           user = await User.findOneAndUpdate(
             { userId },
             { $set: update },
-            { new: true },
+            { returnDocument: 'after' },
           );
         } else {
           user = new User({
@@ -3514,7 +3514,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (await dashboardEditBlocked(authUser, res, lockKeys)) return;
         Object.assign(update, statPatch);
-        const user = await User.findOneAndUpdate({ userId: userMatch[1] }, { $set: update }, { new: true });
+        const user = await User.findOneAndUpdate({ userId: userMatch[1] }, { $set: update }, { returnDocument: 'after' });
         sendJson(res, 200, user);
       } catch (e) {
         sendJson(res, 400, { error: e.message });
@@ -3715,7 +3715,7 @@ const server = http.createServer(async (req, res) => {
         if (data.color !== undefined && /^#[0-9a-f]{6}$/i.test(data.color)) update.color = data.color;
         const lockKeys = changedLockKeys(current, update, field => `calendar.${calendarEventMatch[1]}.${field}`);
         if (await dashboardEditBlocked(authUser, res, lockKeys)) return;
-        const event = await CalendarEvent.findByIdAndUpdate(calendarEventMatch[1], { $set: update }, { new: true });
+        const event = await CalendarEvent.findByIdAndUpdate(calendarEventMatch[1], { $set: update }, { returnDocument: 'after' });
         if (!event) { sendJson(res, 404, { error: 'Event not found' }); return; }
         sendJson(res, 200, event);
       } catch (e) { sendJson(res, 400, { error: e.message }); }
@@ -3751,7 +3751,7 @@ const server = http.createServer(async (req, res) => {
         if (!current) { sendJson(res, 404, { error: 'Not found' }); return; }
         const lockKeys = changedLockKeys(current, update, field => `rank.${rankMatchPatch[1]}.${field}`);
         if (await dashboardEditBlocked(authUser, res, lockKeys)) return;
-        const rank = await Rank.findByIdAndUpdate(rankMatchPatch[1], { $set: update }, { new: true });
+        const rank = await Rank.findByIdAndUpdate(rankMatchPatch[1], { $set: update }, { returnDocument: 'after' });
         if (!rank) { sendJson(res, 404, { error: 'Not found' }); return; }
         sendJson(res, 200, rank);
       } catch (e) {
@@ -3866,7 +3866,7 @@ const server = http.createServer(async (req, res) => {
         const config = await BingoTileConfig.findOneAndUpdate(
           { tileId: tileConfigMatch[1] },
           { $set: { steps } },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
         sendJson(res, 200, config);
       } catch (e) { sendJson(res, 400, { error: e.message }); }
@@ -3944,7 +3944,7 @@ const server = http.createServer(async (req, res) => {
         if (data.name !== undefined) upd.name = data.name;
         if (data.color !== undefined) upd.color = data.color;
         if (data.order !== undefined) upd.order = Number(data.order);
-        const team = await BingoTeam.findByIdAndUpdate(bingoTeamPatch[1], { $set: upd }, { new: true });
+        const team = await BingoTeam.findByIdAndUpdate(bingoTeamPatch[1], { $set: upd }, { returnDocument: 'after' });
         if (!team) { sendJson(res, 404, { error: 'Not found' }); return; }
         sendJson(res, 200, team);
       } catch (e) { sendJson(res, 400, { error: e.message }); }

@@ -80,7 +80,7 @@ function createEventService({ client, User, getDroptrackerDrops, readBody, sendJ
     }
     const saved = await EventSubmission.findOneAndUpdate({ _id: id, status: 'pending' }, { $set: {
       status: 'approved', reviewedBy: reviewer, reviewNote: String(note).trim().slice(0, 1000),
-    } }, { new: true });
+    } }, { returnDocument: 'after' });
     if (!saved) throw new Error('This picture has already been reviewed.');
     await refreshAwards(event);
     notifySubmitter(saved, `Your result for **${saved.goalName || 'the event'}** was approved. It is now included in the standings.`);

@@ -66,7 +66,7 @@ function createAdventService({
   async function getConfig() {
     try {
       return await AdventTest.findOneAndUpdate({ _id: 'test' },
-        { $setOnInsert: { _id: 'test' } }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
+        { $setOnInsert: { _id: 'test' } }, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }).lean();
     } catch (error) {
       if (error.code !== 11000) throw error;
       return AdventTest.findById('test').lean();
@@ -77,7 +77,7 @@ function createAdventService({
     const saved = await AdventTest.findOneAndUpdate(
       { _id: 'test', revision: config.revision },
       { $set: values, $inc: { revision: 1 } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean();
     if (!saved) throw new Error('The test changed in another session. Refresh and try again.');
     return saved;
@@ -241,7 +241,7 @@ function createAdventService({
         $or: [{ status: 'failed' }, { status: 'sending', leaseUntil: { $lte: new Date(now()) } }],
       }, {
         $set: { status: 'sending', leaseUntil: new Date(now() + 120000), error: '' },
-      }, { upsert: true, new: true }).lean();
+      }, { upsert: true, returnDocument: 'after' }).lean();
     } catch (error) {
       if (error.code === 11000) {
         const existing = await AdventAnnouncement.findOne(key).lean();
@@ -406,7 +406,7 @@ function createAdventService({
         };
         try {
           await AdventSubmission.findOneAndUpdate({ ...key, status: 'rejected' },
-            { $set: values }, { upsert: true, new: true, runValidators: true });
+            { $set: values }, { upsert: true, returnDocument: 'after', runValidators: true });
         } catch (error) {
           if (error.code === 11000) throw new Error(duplicateMessage);
           throw error;
@@ -590,7 +590,7 @@ function createAdventService({
             }, { $set: {
               status: body.status, reviewNote: String(body.note || '').trim().slice(0, 1000),
               reviewedBy: authUser.sub,
-            } }, { new: true }).lean();
+            } }, { returnDocument: 'after' }).lean();
             if (!submission) throw new Error('Submission not found or it has already been reviewed.');
           } else if (req.method === 'PATCH') {
             const changes = settingsInput(body, config);
@@ -636,7 +636,7 @@ function createAdventService({
       const config = await getConfig();
       const submission = await AdventSubmission.findOneAndUpdate({
         _id: id, runId: config.runId, status: 'pending',
-      }, { $set: { status: 'approved', reviewedBy: reviewer, reviewNote: '' } }, { new: true }).lean();
+      }, { $set: { status: 'approved', reviewedBy: reviewer, reviewNote: '' } }, { returnDocument: 'after' }).lean();
       if (!submission) throw new Error('Picture not found, already reviewed, or belongs to an old advent test.');
       return submission;
     });

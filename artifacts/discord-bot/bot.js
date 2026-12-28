@@ -828,7 +828,7 @@ async function fetchDroptrackerGroupPlayers(groupId, apiKey, fetchImpl = fetch) 
   let cursor = null;
   try {
     for (let page = 0; page < 1000; page++) {
-      const params = new URLSearchParams({ include: 'identity,discord', limit: '100' });
+      const params = new URLSearchParams({ include: 'identity,discord,plugin_config', limit: '100' });
       if (cursor !== null) params.set('cursor', String(cursor));
       const response = await fetchImpl(
         `https://api.droptracker.io/v2/groups/${encodeURIComponent(id)}/players?${params}`,
@@ -843,6 +843,10 @@ async function fetchDroptrackerGroupPlayers(groupId, apiKey, fetchImpl = fetch) 
       const data = await response.json();
       if (!Array.isArray(data?.players)) {
         return { players: [], error: 'Could not read Droptracker player activity.' };
+      }
+      // A section DropTracker could not serve must not read as "no settings".
+      if (data.players.some(player => player.plugin_config?.error)) {
+        return { players: [], error: 'Droptracker plugin settings are temporarily unavailable.' };
       }
       players.push(...data.players);
 
@@ -874,7 +878,7 @@ async function loadDroptrackerPlayersWithActivity() {
 async function syncDroptrackerMembers() {
   const [result, playerResult] = await Promise.all([
     dtFetch('/export/members'),
-    // The plugin-activity API needs its own key. Without one, roster membership confirms setup.
+    // The plugin-settings API needs its own key. Without one, roster membership confirms setup.
     process.env.DROPTRACKER_V2_API_KEY ? loadDroptrackerPlayersWithActivity() : null,
   ]);
   if (result.error) return { updated: 0, total: 0, error: result.error };
@@ -934,10 +938,9 @@ async function syncDroptrackerMembers() {
     }
   }
 
-  // With a v2 key, only players whose plugin has ever been seen are confirmed.
+  // With a v2 key, only players whose plugin has reported its settings are confirmed.
   for (const player of playerResult?.players || []) {
-    const lastSeen = player.last_seen ?? player.identity?.last_seen;
-    if (!lastSeen || !Number.isFinite(Date.parse(lastSeen))) continue;
+    if (!player.plugin_config) continue;
     const rsName = player.name || player.player_name || player.username;
     const discordId = player.discord?.discord_id || player.discord_id ||
       player.discordId || player.discord_user_id;

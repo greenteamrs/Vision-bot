@@ -59,6 +59,6 @@ Only members currently holding the Discord Visionaries role belong in rank-up ch
 
 **Why:** The user restricts rank progression to Visionaries and replaced the requested Discord messages with dashboard visibility: current Wise Old Man rank and a DropTracker setup confirmation.
 
-**How to apply:** Fetch current Discord members for both manual and scheduled checks. Show WOM rank directly, not the highest eligible rank. Confirm DropTracker only when its player record has a valid `last_seen` value; roster membership alone is insufficient (except while no v2 key is configured; see [DropTracker API keys](droptracker-api-keys.md)). Do not expire this confirmation by an inactivity window.
+**How to apply:** Fetch current Discord members for both manual and scheduled checks. Show WOM rank directly, not the highest eligible rank. Confirm DropTracker only when its v2 player record has non-null `plugin_config` (settings reported); roster membership alone is insufficient (except while no v2 key is configured; see [DropTracker API keys](droptracker-api-keys.md)). Do not expire this confirmation by an inactivity window.
 
-**Why:** The user chose “seen ever” because inactivity does not mean a member disabled DropTracker. The API exposes last-seen activity, not a current enabled/disabled flag.
+**Why:** The user asked to follow the site's Active/Inactive indicator, where inactive members show no reported settings. This replaced an earlier last-seen rule.

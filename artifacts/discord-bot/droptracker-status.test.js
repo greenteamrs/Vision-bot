@@ -34,15 +34,15 @@ function fixture(result, playerResult = { players: [] }, env = { DROPTRACKER_V2_
   return { run: () => vm.runInContext('syncDroptrackerMembers()', context), writes, lookups };
 }
 
-test('DropTracker confirms only roster members whose plugin has ever been seen', async () => {
+test('DropTracker confirms only roster members whose plugin has reported settings', async () => {
   const { run, writes, lookups } = fixture({ data: [
     { player_name: 'Known', discord_id: '123' },
     { player_name: 'By Name' },
     { player_name: 'Roster Only', discord_id: '789' },
   ] }, { players: [
-    { name: 'Known', last_seen: '2018-04-01T12:00:00Z', discord: { discord_id: '123' } },
-    { name: 'By Name', last_seen: '2026-12-01T12:00:00Z' },
-    { name: 'Roster Only', last_seen: null, discord: { discord_id: '789' } },
+    { name: 'Known', plugin_config: { settings: {} }, discord: { discord_id: '123' } },
+    { name: 'By Name', plugin_config: { plugin_version: '6.1.20' } },
+    { name: 'Roster Only', last_seen: '2026-12-01T12:00:00Z', plugin_config: null, discord: { discord_id: '789' } },
   ] });
   await run();
   assert.equal(lookups[0].userId, '123');
@@ -105,10 +105,16 @@ test('DropTracker v2 player loader reads every cursor page with identity data', 
   assert.equal(result.error, '');
   assert.equal(result.players.length, 2);
   assert.match(calls[0].url, /\/v2\/groups\/42\/players\?/);
-  assert.match(calls[0].url, /include=identity%2Cdiscord/);
+  assert.match(calls[0].url, /include=identity%2Cdiscord%2Cplugin_config/);
   assert.match(calls[0].url, /limit=100/);
   assert.match(calls[1].url, /cursor=77/);
   assert.equal(calls[0].options.headers.Authorization, 'Bearer test-key');
+  context.fetchStub = async () => ({
+    ok: true,
+    json: async () => ({ players: [{ name: 'First', plugin_config: { error: 'unavailable' } }] }),
+  });
+  const unavailable = await vm.runInContext("fetchDroptrackerGroupPlayers('42', 'test-key', fetchStub)", context);
+  assert.match(unavailable.error, /temporarily unavailable/);
 });
 
 test('Users table displays WOM rank, confirmation icons and missing-RSN text', async () => {

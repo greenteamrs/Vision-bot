@@ -9,3 +9,4 @@
 - [DM inbox](dm-inbox.md) — badge counts unread messages; visible messages are read in a shared staff inbox.
 - [Price alerts](price-alerts.md) — OSRS Wiki price API; personal DM per crossing via /pricealert, re-arms after recovery.
 - [Rank role mappings](rank-role-mappings.md) — every role mapped to a rank is required; check members against the roles for their configured WOM rank.
+- [DropTracker API keys](droptracker-api-keys.md) — export key gets 401 on v2; verify real endpoints before deploying

@@ -10,3 +10,5 @@ As of 2026-12-28, the DropTracker key configured for the bot works on the group 
 **How to apply:** verify any new DropTracker endpoint with the real key before deploying. The members page on the website needs an admin sign-in, so its Active/Inactive rule has not been confirmed.
 
 The user approved: confirm by roster membership unless a separate v2 key (`DROPTRACKER_V2_API_KEY`) is configured.
+
+The site's inactive members show "no settings reported yet" (reported by the user, 2026-12-28). The v2 `plugin_config` section is documented as null until the plugin (6.0.16+) has sent settings, so it likely drives that badge. Not verified with a real v2 key.

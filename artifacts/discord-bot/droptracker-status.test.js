@@ -9,10 +9,11 @@ const syncCode = source.slice(
   source.indexOf('async function getDroptrackerTopPlayers('),
 );
 
-function fixture(result, playerResult = { players: [] }) {
+function fixture(result, playerResult = { players: [] }, env = { DROPTRACKER_V2_API_KEY: 'v2' }) {
   const writes = [];
   const lookups = [];
   const context = vm.createContext({
+    process: { env },
     dtFetch: async () => result,
     loadDroptrackerPlayersWithActivity: async () => playerResult,
     escapeRegex: value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
@@ -69,6 +70,15 @@ test('successful empty export clears outdated confirmations', async () => {
   await run();
   assert.deepEqual(writes[1].query, { userId: { $nin: [] } });
   assert.equal(writes[1].update.$set.droptrackerSetup, false);
+});
+
+test('without a v2 key, roster members are confirmed and the v2 API is not called', async () => {
+  const { run, writes } = fixture({ data: [
+    { player_name: 'Known', discord_id: '123' },
+    { player_name: 'By Name' },
+  ] }, { error: 'v2 must not be called' }, {});
+  assert.equal((await run()).error, undefined);
+  assert.deepEqual(writes[0].query, { userId: { $in: ['123', '456'] } });
 });
 
 test('DropTracker v2 player loader reads every cursor page with identity data', async () => {

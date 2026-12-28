@@ -8,3 +8,5 @@ As of 2026-12-28, the DropTracker key configured for the bot works on the group 
 **Why:** a v2-based setup check passed mocked tests, was deployed, and then could not authenticate, which broke the member sync.
 
 **How to apply:** verify any new DropTracker endpoint with the real key before deploying. The members page on the website needs an admin sign-in, so its Active/Inactive rule has not been confirmed.
+
+The user approved: confirm by roster membership unless a separate v2 key (`DROPTRACKER_V2_API_KEY`) is configured.

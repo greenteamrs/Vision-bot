@@ -821,7 +821,7 @@ async function loadDroptrackerMembers(forceRefresh = false, suppliedSettings = n
 async function fetchDroptrackerGroupPlayers(groupId, apiKey, fetchImpl = fetch) {
   const id = String(groupId || '').trim();
   if (!id) return { players: [], error: 'No Droptracker Group ID set. Add it in XP Settings.' };
-  if (!apiKey) return { players: [], error: 'DROPTRACKER_API_KEY not set.' };
+  if (!apiKey) return { players: [], error: 'DROPTRACKER_V2_API_KEY not set.' };
 
   const players = [];
   const seenCursors = new Set();
@@ -867,19 +867,20 @@ async function loadDroptrackerPlayersWithActivity() {
   const settings = await getSettings();
   return fetchDroptrackerGroupPlayers(
     settings.droptrackerGroupId,
-    process.env.DROPTRACKER_API_KEY,
+    process.env.DROPTRACKER_V2_API_KEY,
   );
 }
 
 async function syncDroptrackerMembers() {
   const [result, playerResult] = await Promise.all([
     dtFetch('/export/members'),
-    loadDroptrackerPlayersWithActivity(),
+    // The plugin-activity API needs its own key. Without one, roster membership confirms setup.
+    process.env.DROPTRACKER_V2_API_KEY ? loadDroptrackerPlayersWithActivity() : null,
   ]);
   if (result.error) return { updated: 0, total: 0, error: result.error };
-  if (playerResult.error) return { updated: 0, total: 0, error: playerResult.error };
+  if (playerResult?.error) return { updated: 0, total: 0, error: playerResult.error };
   const members = Array.isArray(result.data) ? result.data : result.data?.members;
-  if (!Array.isArray(members) || !Array.isArray(playerResult.players)) {
+  if (!Array.isArray(members) || (playerResult && !Array.isArray(playerResult.players))) {
     return { updated: 0, total: 0, error: 'Could not read Droptracker members. Setup status was not changed.' };
   }
   const confirmedUserIds = new Set();
@@ -922,6 +923,7 @@ async function syncDroptrackerMembers() {
 
     if (!user) continue;
 
+    if (!playerResult) confirmedUserIds.add(user.userId);
     // Store WOM ID if provided
     const changes = {};
     if (womId && !user.womPlayerId) changes.womPlayerId = womId;
@@ -932,9 +934,8 @@ async function syncDroptrackerMembers() {
     }
   }
 
-  // A roster entry alone does not prove the player has ever connected the plugin.
-  // Droptracker's last_seen is the evidence that the plugin has been observed.
-  for (const player of playerResult.players) {
+  // With a v2 key, only players whose plugin has ever been seen are confirmed.
+  for (const player of playerResult?.players || []) {
     const lastSeen = player.last_seen ?? player.identity?.last_seen;
     if (!lastSeen || !Number.isFinite(Date.parse(lastSeen))) continue;
     const rsName = player.name || player.player_name || player.username;
@@ -952,7 +953,7 @@ async function syncDroptrackerMembers() {
     if (user) confirmedUserIds.add(user.userId);
   }
 
-  // Only a successful full roster and activity sync may replace confirmation status.
+  // Only a successful sync may replace confirmation status.
   await User.updateMany(
     { userId: { $in: [...confirmedUserIds] } }, { $set: { droptrackerSetup: true } },
   );
